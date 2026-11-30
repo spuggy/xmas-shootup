@@ -11,7 +11,8 @@ can also play solo against bots.
    If macOS asks whether to allow incoming connections for `node`, click **Allow**.
 3. The window shows an address like `http://dads-macbook.local:2512`.
    To use a different port, start it with `npm start -- 8080`.
-   To put your own title at the top of everyone's screen, add it after `--`:
+   To put your own title on Christmas billboards around the arena (and a sign
+   at the top of everyone's screen), add it after `--`:
    `npm start -- --title "Spence Family Christmas 2026"` (works with a port too:
    `npm start -- 8080 --title "..."`). With `start.command`, set it in Terminal
    with `./start.command --title "..."`.

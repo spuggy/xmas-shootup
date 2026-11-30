@@ -106,6 +106,102 @@ function pistolModel() {
   return g;
 }
 
+// Same handwritten-sign look on Macs and iPads, with sensible fallbacks.
+export const SIGN_FONT = '"Marker Felt", "Chalkboard SE", "Trebuchet MS", system-ui, sans-serif';
+
+/** The face of a billboard: red board, candy-cane border, holly and gold lettering. */
+function drawSign(c, text) {
+  const W = c.width;
+  const H = c.height;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, W, H);
+
+  // Candy-cane border
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, W, H);
+  g.clip();
+  g.fillStyle = '#f5f5f5';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#d4202c';
+  for (let x = -H; x < W + H; x += 40) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x + 20, 0);
+    g.lineTo(x + 20 - H, H);
+    g.lineTo(x - H, H);
+    g.fill();
+  }
+  g.restore();
+
+  // Board with a gold inner line
+  const b = 22;
+  const grad = g.createLinearGradient(0, b, 0, H - b);
+  grad.addColorStop(0, '#b3192a');
+  grad.addColorStop(1, '#6e0c16');
+  g.fillStyle = grad;
+  g.fillRect(b, b, W - 2 * b, H - 2 * b);
+  g.strokeStyle = '#e8b931';
+  g.lineWidth = 5;
+  g.strokeRect(b + 10, b + 10, W - 2 * b - 20, H - 2 * b - 20);
+
+  // A sprinkle of snowflakes on the board
+  g.fillStyle = 'rgba(255, 255, 255, 0.18)';
+  for (let i = 0; i < 40; i++) {
+    const x = b + 20 + ((i * 137) % (W - 2 * b - 40));
+    const y = b + 20 + ((i * 59) % (H - 2 * b - 40));
+    g.beginPath();
+    g.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
+    g.fill();
+  }
+
+  // Holly in both corners
+  const holly = (x, y, flip) => {
+    g.save();
+    g.translate(x, y);
+    g.scale(flip ? -1 : 1, 1);
+    g.fillStyle = '#1f7a35';
+    for (const [rx, rot] of [[-26, -0.5], [26, 0.5]]) {
+      g.save();
+      g.translate(rx * 0.9, 4);
+      g.rotate(rot);
+      g.beginPath();
+      g.ellipse(0, 0, 30, 13, 0, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+    g.fillStyle = '#e0232f';
+    for (const [bx, by] of [[-8, -6], [8, -6], [0, 6]]) {
+      g.beginPath();
+      g.arc(bx, by, 9, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+  };
+  holly(b + 70, H / 2, false);
+  holly(W - b - 70, H / 2, true);
+
+  // Gold lettering, as big as fits between the holly
+  const maxW = W - 2 * b - 260;
+  let size = 130;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  do {
+    g.font = `bold ${size}px ${SIGN_FONT}`;
+    size -= 4;
+  } while (size > 30 && g.measureText(text).width > maxW);
+  g.lineJoin = 'round';
+  g.lineWidth = 12;
+  g.strokeStyle = '#3a0509';
+  g.strokeText(text, W / 2, H / 2 + 6, maxW);
+  const gold = g.createLinearGradient(0, H / 2 - size / 2, 0, H / 2 + size / 2);
+  gold.addColorStop(0, '#fff3b0');
+  gold.addColorStop(0.5, '#ffd54f');
+  gold.addColorStop(1, '#e0a21c');
+  g.fillStyle = gold;
+  g.fillText(text, W / 2, H / 2 + 6, maxW);
+}
+
 function santaHat() {
   const g = new THREE.Group();
   const red = new THREE.MeshLambertMaterial({ color: 0xd4202c });
@@ -156,6 +252,7 @@ export class World {
     this._buildSky();
     this._buildArena();
     this._buildLights();
+    this._buildSigns();
     this._buildSnow();
 
     this.avatars = new Map();
@@ -311,6 +408,89 @@ export class World {
     });
   }
 
+  /**
+   * A Christmas billboard on top of each outer wall, facing into the arena.
+   * Purely scenery: nothing collides with them. Text set by setSignText().
+   */
+  _buildSigns() {
+    const H = ARENA_HALF;
+    const SW = 12; // board width (m)
+    const SH = 3; // board height (m)
+    const LIFT = 6.7; // board bottom (wall tops are at 6 m)
+
+    this.signCanvas = document.createElement('canvas');
+    this.signCanvas.width = 1024;
+    this.signCanvas.height = 256;
+    drawSign(this.signCanvas, 'Merry Christmas!');
+    this.signTexture = new THREE.CanvasTexture(this.signCanvas);
+    this.signTexture.colorSpace = THREE.SRGBColorSpace;
+    this.signTexture.anisotropy = 4;
+
+    const face = new THREE.MeshBasicMaterial({ map: this.signTexture, fog: false });
+    const back = new THREE.MeshLambertMaterial({ map: woodTexture() });
+    const boardGeo = new THREE.BoxGeometry(SW, SH, 0.25);
+    const candy = new THREE.MeshLambertMaterial({ map: candyTexture() });
+    const postGeo = new THREE.CylinderGeometry(0.16, 0.16, LIFT - 6 + SH * 0.6, 8);
+    const snow = new THREE.MeshLambertMaterial({ color: 0xf4f8ff });
+    const lumpGeo = new THREE.SphereGeometry(0.32, 8, 6);
+    const bulbGeo = new THREE.SphereGeometry(0.12, 6, 4);
+    const bulbSpots = [];
+
+    const placements = [
+      [0, -H - 0.5, 0], [0, H + 0.5, Math.PI], [-H - 0.5, 0, Math.PI / 2], [H + 0.5, 0, -Math.PI / 2],
+    ];
+    for (const [x, z, rotY] of placements) {
+      const sign = new THREE.Group();
+      // BoxGeometry face order: +x -x +y -y +z -z. +z faces the arena.
+      const board = new THREE.Mesh(boardGeo, [back, back, back, back, face, back]);
+      board.position.y = LIFT + SH / 2;
+      sign.add(board);
+      for (const px of [-SW / 2 + 1.2, SW / 2 - 1.2]) {
+        const post = new THREE.Mesh(postGeo, candy);
+        post.position.set(px, 6 + postGeo.parameters.height / 2, -0.25);
+        sign.add(post);
+      }
+      // Lumpy snow along the top
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(SW + 0.2, 0.22, 0.5), snow);
+      cap.position.y = LIFT + SH + 0.1;
+      sign.add(cap);
+      for (let i = 0; i < 14; i++) {
+        const lump = new THREE.Mesh(lumpGeo, snow);
+        lump.position.set(-SW / 2 + 0.4 + i * (SW - 0.8) / 13, LIFT + SH + 0.15, 0);
+        lump.scale.set(1.2 + (i % 3) * 0.25, 0.55 + ((i * 7) % 4) * 0.1, 0.8);
+        sign.add(lump);
+      }
+      sign.position.set(x, 0, z);
+      sign.rotation.y = rotY;
+      sign.updateMatrixWorld(true);
+      // Fairy lights along the bottom edge, in world space for the shared twinkle.
+      for (let i = 0; i < 17; i++) {
+        const v = new THREE.Vector3(-SW / 2 + 0.4 + i * (SW - 0.8) / 16, LIFT - 0.12, 0.2);
+        bulbSpots.push(sign.localToWorld(v));
+      }
+      this.scene.add(sign);
+    }
+
+    // Same colours and twinkle as the wall lights (see _animateScenery).
+    this.signBulbs = LIGHT_COLORS.map((c) => {
+      const mesh = new THREE.InstancedMesh(bulbGeo, new THREE.MeshBasicMaterial({ color: c, fog: false }), bulbSpots.length);
+      mesh.count = 0;
+      this.scene.add(mesh);
+      return mesh;
+    });
+    const m = new THREE.Matrix4();
+    bulbSpots.forEach((v, i) => {
+      const bulb = this.signBulbs[i % LIGHT_COLORS.length];
+      bulb.setMatrixAt(bulb.count++, m.makeTranslation(v.x, v.y, v.z));
+    });
+  }
+
+  /** What the billboards say: the host's title, or a festive default. */
+  setSignText(text) {
+    drawSign(this.signCanvas, text || 'Merry Christmas!');
+    this.signTexture.needsUpdate = true;
+  }
+
   _buildSnow() {
     const N = 1400;
     const pos = new Float32Array(N * 3);
@@ -340,6 +520,9 @@ export class World {
     const phase = Math.floor(this.time * 1.6) % LIGHT_COLORS.length;
     this.bulbs.forEach((b, i) => {
       b.material.color.set(LIGHT_COLORS[i]).multiplyScalar(i === phase ? 0.25 : 1);
+    });
+    this.signBulbs.forEach((b, i) => {
+      b.material.color.set(LIGHT_COLORS[i]).multiplyScalar(i === (phase + 2) % LIGHT_COLORS.length ? 0.25 : 1);
     });
     if (this.star) this.star.rotation.y += dt;
   }

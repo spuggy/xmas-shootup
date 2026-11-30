@@ -254,10 +254,41 @@ body.touch { -webkit-touch-callout: none; -webkit-user-select: none; touch-actio
   margin: 0 0 6px; color: var(--accent); font-weight: 800; font-size: 22px;
   letter-spacing: 0.5px; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); overflow-wrap: anywhere;
 }
+/* In game: a little Christmas sign hanging at the top, to match the
+   billboards on the arena walls (world.js). */
 #hud-title {
-  position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
-  max-width: calc(100% - 520px); margin: 0; padding: 6px 16px; border-radius: 10px;
-  background: rgba(0, 0, 0, 0.45); font-size: 18px; text-align: center;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  position: absolute; top: 22px; left: 50%; transform: translateX(-50%);
+  max-width: calc(100% - 520px); margin: 0; padding: 8px 30px 14px; border-radius: 12px;
+  font-family: "Marker Felt", "Chalkboard SE", "Trebuchet MS", system-ui, sans-serif;
+  font-size: 24px; letter-spacing: 0.5px; text-align: center; color: #ffd54f;
+  text-shadow: 0 2px 0 #3a0509, 0 0 10px rgba(255, 213, 79, 0.45);
+  white-space: nowrap; overflow: visible;
+  border: 5px solid transparent;
+  background:
+    linear-gradient(#b3192a, #6e0c16) padding-box,
+    repeating-linear-gradient(45deg, #f5f5f5 0 7px, #d4202c 7px 14px) border-box;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
 }
-@media (max-width: 900px) { #hud-title { max-width: 60%; font-size: 15px; } }
+#hud-title span { display: block; overflow: hidden; text-overflow: ellipsis; }
+/* Snow piled on top */
+#hud-title::before {
+  content: ''; position: absolute; left: -9px; right: -9px; top: -15px; height: 18px;
+  background:
+    radial-gradient(circle at 50% 100%, #f4f8ff 9px, transparent 9.5px) 0 0 / 20px 18px repeat-x,
+    radial-gradient(circle at 50% 100%, #fff 12px, transparent 12.5px) 10px 3px / 34px 18px repeat-x;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+/* Fairy lights along the bottom, chasing round */
+#hud-title::after {
+  content: ''; position: absolute; left: 10px; right: 10px; bottom: 2px; height: 10px;
+  background:
+    radial-gradient(circle, #ff3b3b 3.5px, transparent 4.5px) 0 0 / 56px 10px repeat-x,
+    radial-gradient(circle, #3bff6e 3.5px, transparent 4.5px) 14px 0 / 56px 10px repeat-x,
+    radial-gradient(circle, #3b8bff 3.5px, transparent 4.5px) 28px 0 / 56px 10px repeat-x,
+    radial-gradient(circle, #ffd23b 3.5px, transparent 4.5px) 42px 0 / 56px 10px repeat-x;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.7));
+  animation: chase 1.2s steps(4) infinite;
+}
+@keyframes chase { to { background-position-x: 56px, 70px, 84px, 98px; } }
+@media (prefers-reduced-motion: reduce) { #hud-title::after { animation: none; } }
+@media (max-width: 900px) { #hud-title { max-width: 60%; font-size: 18px; } }

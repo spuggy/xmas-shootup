@@ -38,10 +38,13 @@ const playerName = () => $('name').value.trim() || 'Player';
 fetch('/config.json').then((r) => (r.ok ? r.json() : {})).then(({ title }) => {
   if (!title) return;
   for (const el of document.querySelectorAll('.event-title')) {
-    el.textContent = title; // the host's text: never innerHTML
+    const span = document.createElement('span');
+    span.textContent = title; // the host's text: never innerHTML
+    el.replaceChildren(span);
     el.hidden = false;
   }
   document.title = `${title} · Xmas Shootup`;
+  world.setSignText(title);
 }).catch(() => {});
 
 // The host's page (the link `npm start` prints) also gets the host controls.
