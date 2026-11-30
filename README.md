@@ -99,6 +99,7 @@ No mouse needed, and the keys are shown on screen the whole time.
 | Drag on the right half | Turn |
 | FIRE (hold) | Shoot; drag your thumb on it to turn while shooting |
 | JUMP | Jump |
+| ↻ 180° | Spin round to face behind you |
 | ❚❚ / Scores | Pause / hold to see scores |
 
 Hold the iPad sideways. To force the controls on or off on any device, add

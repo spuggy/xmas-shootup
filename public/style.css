@@ -230,6 +230,11 @@ body.touch { -webkit-touch-callout: none; -webkit-user-select: none; touch-actio
 }
 .t-fire.down { background: rgba(255, 60, 60, 0.7); }
 .t-jump { right: calc(max(22px, env(safe-area-inset-right)) + 150px); bottom: 30px; width: 88px; height: 88px; font-size: 16px; }
+.t-spin {
+  right: calc(max(22px, env(safe-area-inset-right)) + 162px); bottom: 132px; width: 66px; height: 66px;
+  flex-direction: column; font-size: 26px; line-height: 1;
+}
+.t-spin small { font-size: 11px; font-weight: 700; letter-spacing: 0; }
 .t-pause, .t-scores {
   top: 14px; height: 48px; border-radius: 12px; font-size: 15px;
 }
@@ -297,7 +302,6 @@ body.touch { -webkit-touch-callout: none; -webkit-user-select: none; touch-actio
   position: fixed; inset: 0; z-index: 50; overflow: hidden; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: #000; text-align: center; padding: 16px;
-  animation: splash-dawn 3s ease-in 1.8s forwards;
   -webkit-tap-highlight-color: transparent;
 }
 /* Fade from black to a dark vignette with the arena flyover showing through. */
@@ -316,7 +320,7 @@ body.splashing #menu, body.splashing #lobby { visibility: hidden; }
 }
 .splash-title {
   margin: 0; opacity: 0; line-height: 1.02; max-width: 92vw;
-  font: 900 clamp(44px, 9vw, 128px) / 1.02 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 900 clamp(34px, min(9vw, 15vh), 128px) / 1.02 system-ui, -apple-system, "Segoe UI", sans-serif;
   text-transform: uppercase; letter-spacing: 0.02em; overflow-wrap: anywhere;
 }
 .splash-title span {
@@ -345,6 +349,8 @@ body.splashing #menu, body.splashing #lobby { visibility: hidden; }
 }
 
 /* The sequence starts once the title is known (class "go"). */
+/* Black until the game has loaded, then fade up to the arena behind. */
+#splash.go { animation: splash-dawn 3s ease-in 1.8s forwards; }
 #splash.go .splash-kicker { animation: splash-kicker 2s ease-out 0.2s both; }
 @keyframes splash-kicker {
   0% { opacity: 0; letter-spacing: 0; transform: translateY(8px); }
@@ -389,7 +395,10 @@ body.splashing #menu, body.splashing #lobby { visibility: hidden; }
 }
 
 /* Leaving: the title rushes past the camera and the screen opens up. */
-#splash.out { animation: splash-leave 0.85s ease-in forwards; pointer-events: none; }
+#splash.out {
+  animation: splash-leave 0.85s ease-in forwards; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(10, 8, 24, 0.35) 0%, rgba(4, 2, 10, 0.92) 75%);
+}
 #splash.out .splash-stage { animation: splash-zoom 0.85s cubic-bezier(0.6, 0, 0.9, 0.4) forwards; }
 #splash.out .splash-prompt { opacity: 0 !important; animation: none; }
 @keyframes splash-leave { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
@@ -403,5 +412,24 @@ body.splashing #menu, body.splashing #lobby { visibility: hidden; }
   #splash { background: rgba(4, 2, 10, 0.9); }
   #splash.go .splash-title, #splash.go .splash-sub, #splash.go .splash-lights, #splash.go .splash-prompt { opacity: 1; }
   #splash.go .splash-lights { width: min(560px, 80vw); }
-  #splash.go .splash-kicker { display: none; }
+  /* Black until the game has loaded, then fade up to the arena behind. */
+#splash.go { animation: splash-dawn 3s ease-in 1.8s forwards; }
+#splash.go .splash-kicker { display: none; }
+}
+
+/* Phones: smaller buttons so they fit above the status bar. */
+@media (max-height: 500px) {
+  .t-fire { width: 104px; height: 104px; bottom: 14px; font-size: 18px; }
+  .t-jump { width: 70px; height: 70px; bottom: 18px; right: calc(max(22px, env(safe-area-inset-right)) + 118px); font-size: 13px; }
+  .t-spin { width: 56px; height: 56px; bottom: 100px; right: calc(max(22px, env(safe-area-inset-right)) + 125px); font-size: 22px; }
+  .t-pause, .t-scores { top: 10px; height: 40px; }
+  .t-hint { display: none; }
+}
+
+/* Short screens (phones held sideways): tighter splash. */
+@media (max-height: 500px) {
+  .splash-kicker { margin-bottom: 10px; }
+  .splash-sub { margin-top: 8px; }
+  .splash-lights { margin-top: 12px; }
+  .splash-prompt { bottom: 5vh; }
 }

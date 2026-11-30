@@ -9,7 +9,7 @@
     { "imports": { "three": "/vendor/three.module.js", "three/addons/": "/addons/" } }
   </script>
 </head>
-<body>
+<body class="splashing"> <!-- menus stay hidden until the intro is dismissed (splash.js) -->
   <div id="game"></div>
 
   <div id="hud" hidden>
@@ -33,6 +33,7 @@
       <button class="t-btn t-pause" aria-label="Pause">❚❚</button>
       <button class="t-btn t-scores">Scores</button>
       <button class="t-btn t-jump">JUMP</button>
+      <button class="t-btn t-spin" aria-label="Turn around">↻<small>180°</small></button>
       <button class="t-btn t-fire">FIRE</button>
       <div class="t-hint">Left thumb: move · Right side: drag to turn</div>
     </div>
@@ -103,7 +104,7 @@
         <h2>Controls</h2>
         <p class="touch-only touch-guide">On iPad: put your <b>left thumb</b> anywhere on the left
           to move, <b>drag on the right</b> to turn, and hold <b>FIRE</b> to shoot (you can drag
-          your thumb on FIRE to turn while shooting). Shots aim themselves at anyone roughly in
+          your thumb on FIRE to turn while shooting). Tap <b>↻</b> to spin round and face behind you. Shots aim themselves at anyone roughly in
           front of you.</p>
         <div class="keyguide kb-only">
         <div><kbd>W</kbd><kbd>S</kbd> or <kbd>↑</kbd><kbd>↓</kbd> move</div>

@@ -43,7 +43,7 @@ const updateSolo = () => { $('solo-card').hidden = familyOnly && !hostConfirmed;
 // Optional title the host chose (npm start -- --title "..."). Only the
 // host's server has one; solo games opened from it show it too.
 const config = fetch('/config.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-if (TEST_MODE) $('splash').remove();
+if (TEST_MODE) { $('splash').remove(); document.body.classList.remove('splashing'); }
 else runSplash($('splash'), config.then((c) => c.title || ''));
 config.then(({ title, familyOnly: fo }) => {
   familyOnly = !!fo;
@@ -522,7 +522,7 @@ function frame(now) {
 
   if (transport) {
     const alive = !!(myInfo?.alive && me.body);
-    const touchTurn = touch ? touch.takeTurn() : 0; // drags while dead are dropped
+    const touchTurn = touch ? touch.takeTurn(dt) : 0; // drags while dead are dropped
     let moving = false;
     if (alive) {
       if (isActive()) keyboardTurn(dt);

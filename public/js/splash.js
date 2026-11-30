@@ -12,7 +12,7 @@ const ENTER_AFTER = 3.4; // seconds before the "press any key" prompt shows
  * @param {() => void} onDone   called once the splash has gone
  */
 export function runSplash(el, titlePromise, onDone = () => {}) {
-  document.body.classList.add('splashing');
+  document.body.classList.add('splashing'); // already set in the HTML so nothing shows early
   const stopSnow = snowfall(el.querySelector('.splash-snow'));
   const title = el.querySelector('.splash-title span');
   const sub = el.querySelector('.splash-sub');

@@ -4,7 +4,7 @@
 //   left half:   a thumb joystick wherever you put your thumb (move / strafe)
 //   right half:  drag to turn
 //   FIRE:        hold to shoot; drag while holding to turn at the same time
-//   JUMP, pause and scores buttons
+//   JUMP, ↻ (spin round 180° to face behind you), pause and scores buttons
 //
 // Aiming up/down is left to the same auto-aim keyboard players get.
 
@@ -42,6 +42,7 @@ export class TouchControls {
     this.fire = false;
     this.scores = false;
     this.turn = 0; // radians of turning waiting to be applied
+    this.spin = 0; // what's left of a 180° turn-around, played out over a few frames
     this.pointers = new Map(); // pointerId -> { role, x, y, ox, oy }
 
     this.base = root.querySelector('.stick-base');
@@ -50,6 +51,7 @@ export class TouchControls {
     const jumpBtn = root.querySelector('.t-jump');
     const scoresBtn = root.querySelector('.t-scores');
     const pauseBtn = root.querySelector('.t-pause');
+    const spinBtn = root.querySelector('.t-spin');
 
     root.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -59,6 +61,12 @@ export class TouchControls {
       else if (jumpBtn.contains(t)) role = 'jump';
       else if (scoresBtn.contains(t)) role = 'scores';
       else if (pauseBtn.contains(t)) role = 'pause';
+      else if (spinBtn.contains(t)) {
+        if (!this.spin) this.spin = Math.PI;
+        spinBtn.classList.add('down');
+        setTimeout(() => spinBtn.classList.remove('down'), 150);
+        return;
+      }
       else role = e.clientX < window.innerWidth * 0.45 ? 'stick' : 'look';
       // Only one thumb on the joystick at a time.
       if (role === 'stick' && [...this.pointers.values()].some((p) => p.role === 'stick')) role = 'look';
@@ -97,9 +105,14 @@ export class TouchControls {
   }
 
   /** Turning since the last call, in radians. */
-  takeTurn() {
-    const t = this.turn;
+  takeTurn(dt) {
+    let t = this.turn;
     this.turn = 0;
+    if (this.spin > 0) {
+      const step = Math.min(this.spin, 13 * dt); // 180° in about a quarter of a second
+      this.spin -= step;
+      t += step;
+    }
     return t;
   }
 
@@ -110,6 +123,7 @@ export class TouchControls {
     if (!on) {
       this.pointers.clear();
       this.turn = 0;
+      this.spin = 0;
       this._sync();
     }
   }
