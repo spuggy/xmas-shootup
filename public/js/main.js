@@ -5,6 +5,7 @@ import { LocalTransport, NetTransport } from './transports.js';
 import * as sfx from './audio.js';
 import { Gun } from './gun.js';
 import { drawPixelText, drawWreath } from './pixelart.js';
+import { initHost, hearts } from './host.js';
 import {
   createBody, moveBody, viewDirection, eyePosition, raycastWorld, rayAabb, playerHitBox, hasLineOfSight,
 } from '/shared/physics.js';
@@ -30,6 +31,10 @@ for (const id of ['solo-diff', 'lobby-diff']) {
   $(id).addEventListener('change', () => save('xs-skill', $(id).value));
 }
 const playerName = () => $('name').value.trim() || 'Player';
+
+// The host's page (the link `npm start` prints) also gets the host controls.
+const hostKey = new URLSearchParams(location.search).get('host');
+if (hostKey) initHost(hostKey, $('host-panel'));
 
 // ---------- world and state ----------
 const world = new World($('game'));
@@ -317,6 +322,17 @@ function setStatus(id, text, color) {
 
 let lastUiKey = '';
 
+/** The host panel sits on the start screen, or in the lobby once the host joins. */
+function placeHostPanel(where) {
+  const panel = $('host-panel');
+  panel.hidden = !where;
+  if (where === 'menu' && panel.previousElementSibling !== document.querySelector('#menu .tagline')) {
+    document.querySelector('#menu .tagline').after(panel);
+  } else if (where === 'lobby' && panel.nextElementSibling !== $('lobby-leave')) {
+    $('lobby-leave').before(panel);
+  }
+}
+
 function renderTable(table, rows) {
   const head = document.createElement('tr');
   for (const h of ['', 'Player', 'Kills', 'Lives']) {
@@ -331,7 +347,7 @@ function renderTable(table, rows) {
       p.place ? `#${p.place}` : `${i + 1}`,
       p.name + (p.id === transport.myId ? ' (you)' : '') + (p.isBot ? ' 🤖' : ''),
       String(p.kills),
-      p.lives > 0 ? '♥'.repeat(p.lives) : 'out',
+      p.lives > 0 ? hearts(p.lives) : 'out',
     ];
     cells.forEach((c, j) => {
       const td = document.createElement('td');
@@ -364,6 +380,7 @@ function updateUi(dt) {
   show('click-to-play', inGame && playingish && meIn && !isActive());
   show('results-solo', mode === 'solo');
   show('results-multi', mode === 'multi');
+  if (hostKey) placeHostPanel(!inGame ? 'menu' : mode === 'multi' && state === 'lobby' ? 'lobby' : null);
   if (transport instanceof LocalTransport) transport.paused = !isActive() && playingish;
 
   if (!snap) return;

@@ -25,7 +25,8 @@ export const WEAPON_RANGE = 120;
 
 // Rules
 export const MAX_HEALTH = 100;
-export const LIVES = 3;
+export const LIVES = 3; // default; the host can give individual players more
+export const MAX_LIVES = 99;
 export const RESPAWN_DELAY = 3;
 export const SPAWN_PROTECTION = 1.5;
 export const COUNTDOWN = 3;

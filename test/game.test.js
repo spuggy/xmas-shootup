@@ -86,3 +86,30 @@ test('the round returns to the lobby if every human leaves', () => {
   assert.equal(g.state, 'lobby');
   assert.equal(g.players.size, 0, 'bots removed');
 });
+
+test('the host can give a player extra lives, which stick if they rejoin', () => {
+  const g = new Game();
+  g.addPlayer('mum', 'Mum');
+  g.addPlayer('b', 'B');
+  assert.equal(g.setStartLives('mum', 10), true);
+  assert.equal(g.setStartLives('mum', 500), true);
+  assert.equal(g.players.get('mum').startLives, 99, 'capped');
+  g.setStartLives('mum', 10);
+  g.startRound({ bots: 1 });
+  assert.equal(g.players.get('mum').lives, 10);
+  assert.equal(g.players.get('b').lives, 3);
+  const bot = [...g.players.values()].find((p) => p.isBot);
+  assert.equal(g.setStartLives(bot.id, 10), false, 'bots are not adjustable');
+
+  // Mid-round changes apply the difference straight away, never below 1.
+  g.tick(4);
+  g.setStartLives('mum', 12);
+  assert.equal(g.players.get('mum').lives, 12);
+  g.setStartLives('b', 1);
+  assert.equal(g.players.get('b').lives, 1);
+
+  // Rejoining under the same name keeps the setting.
+  g.removePlayer('mum');
+  assert.equal(g.addPlayer('mum3', 'MUM').startLives, 12);
+  assert.equal(g.snapshot().players.find((p) => p.id === 'mum3').startLives, 12);
+});

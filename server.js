@@ -2,6 +2,7 @@
 // over WebSockets. Start with `npm start` (or double-click start.command).
 
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +12,17 @@ import { Game } from './shared/game.js';
 import { TICK_RATE, MAX_PLAYERS, BOT_DIFFICULTY } from './shared/constants.js';
 
 const DEFAULT_PORT = 2512; // 25/12 - Christmas Day
+
+// Secret for the host controls (setting people's lives). Only the terminal
+// that ran `npm start` sees it, so a player (even one coming in through
+// Tailscale Funnel, which looks like localhost to us) can't use them.
+const HOST_KEY = crypto.randomBytes(8).toString('hex');
+function isHostKey(key) {
+  if (typeof key !== 'string') return false;
+  const a = Buffer.from(key);
+  const b = Buffer.from(HOST_KEY);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 /**
  * Port from the command line (`npm start -- 8080`, `node server.js --port 8080`
@@ -67,17 +79,42 @@ const server = http.createServer((req, res) => {
 
 const game = new Game();
 const sockets = new Map(); // id -> ws
+const hostSockets = new Set(); // host control pages: they watch but don't play
 let nextId = 1;
+
+/** Addresses other people can use to reach this machine. */
+function shareAddresses() {
+  const host = os.hostname().replace(/\.local$/, '');
+  const ips = Object.values(os.networkInterfaces()).flat()
+    .filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a.address);
+  return [`http://${host}.local:${PORT}`, ...ips.map((ip) => `http://${ip}:${PORT}`)];
+}
 
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
 // Listen errors (e.g. port in use) are reported by server.on('error') below.
 wss.on('error', () => {});
 wss.on('connection', (ws) => {
   let id = null;
+  let isHost = false;
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     if (!msg || typeof msg !== 'object') return;
+
+    if (msg.t === 'host' && id === null && !isHost) {
+      if (!isHostKey(msg.key)) { ws.send(JSON.stringify({ t: 'badkey' })); ws.close(); return; }
+      isHost = true;
+      hostSockets.add(ws);
+      ws.send(JSON.stringify({ t: 'hostok', addresses: shareAddresses() }));
+      return;
+    }
+    if (isHost) {
+      if (msg.t === 'setLives' && typeof msg.id === 'string' && game.setStartLives(msg.id, msg.lives)) {
+        const p = game.players.get(msg.id);
+        console.log(`Host set ${p.name} to ${p.startLives} lives`);
+      }
+      return;
+    }
 
     if (msg.t === 'join' && id === null) {
       if (game.humanCount >= MAX_PLAYERS) { ws.send(JSON.stringify({ t: 'full' })); ws.close(); return; }
@@ -99,6 +136,7 @@ wss.on('connection', (ws) => {
     }
   });
   ws.on('close', () => {
+    hostSockets.delete(ws);
     if (id === null) return;
     const p = game.players.get(id);
     if (p) console.log(`${p.name} left`);
@@ -117,6 +155,7 @@ setInterval(() => {
   game.tick(dt);
   const msg = JSON.stringify({ t: 'snap', snap: game.snapshot(), events: game.drainEvents() });
   for (const ws of sockets.values()) if (ws.readyState === 1) ws.send(msg);
+  for (const ws of hostSockets) if (ws.readyState === 1) ws.send(msg);
 }, 1000 / TICK_RATE);
 
 server.on('error', (err) => {
@@ -132,12 +171,13 @@ server.on('error', (err) => {
 });
 
 server.listen(PORT, () => {
-  const host = os.hostname().replace(/\.local$/, '');
-  const ips = Object.values(os.networkInterfaces()).flat()
-    .filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a.address);
+  const [first, ...rest] = shareAddresses();
   console.log('\n  Xmas Shootup is running!\n');
   console.log(`  On this Mac:      http://localhost:${PORT}`);
-  console.log(`  Everyone else:    http://${host}.local:${PORT}`);
-  for (const ip of ips) console.log(`                    http://${ip}:${PORT}`);
+  console.log(`  Everyone else:    ${first}`);
+  for (const a of rest) console.log(`                    ${a}`);
+  console.log('\n  Host controls (watch people join and give them extra lives).');
+  console.log('  Just for you, don\'t share it:');
+  console.log(`                    http://localhost:${PORT}/?host=${HOST_KEY}`);
   console.log('\n  Press Ctrl+C to stop.\n');
 });

@@ -10,10 +10,11 @@ import { createBody, moveBody, viewDirection, eyePosition, raycastWorld, rayAabb
 import { createBotBrain, updateBot } from './bot.js';
 import {
   FIRE_INTERVAL, BODY_DAMAGE, HEAD_DAMAGE, HEAD_HEIGHT, WEAPON_RANGE, MAX_HEALTH, LIVES,
-  RESPAWN_DELAY, SPAWN_PROTECTION, COUNTDOWN, END_SCREEN_TIME, PLAYER_COLORS, BOT_NAMES, MAX_PLAYERS,
+  RESPAWN_DELAY, SPAWN_PROTECTION, COUNTDOWN, END_SCREEN_TIME, PLAYER_COLORS, BOT_NAMES, MAX_PLAYERS, MAX_LIVES,
 } from './constants.js';
 
 const round2 = (v) => Math.round(v * 100) / 100;
+const nameKey = (name) => name.trim().toLowerCase();
 
 export class Game {
   constructor() {
@@ -24,6 +25,9 @@ export class Game {
     this.winnerId = null;
     this.events = [];
     this.nextBotId = 1;
+    // Lives the host has given people, by name, so a setting survives a
+    // player reloading the page or rejoining.
+    this.livesByName = new Map();
   }
 
   get humanCount() {
@@ -38,10 +42,12 @@ export class Game {
   }
 
   addPlayer(id, name, isBot = false, difficulty = 'normal') {
+    const cleanName = String(name || 'Player').slice(0, 16);
     const p = {
       id,
-      name: String(name || 'Player').slice(0, 16),
+      name: cleanName,
       isBot,
+      startLives: (!isBot && this.livesByName.get(nameKey(cleanName))) || LIVES,
       color: this._freeColor(),
       body: createBody(0, 0, 0),
       yaw: 0,
@@ -71,6 +77,24 @@ export class Game {
     this.events.push({ type: 'leave', id, name: p.name });
   }
 
+  /**
+   * Host control: how many lives a human player starts each round with.
+   * Mid-round, a player who is still in gains (or loses) the difference
+   * straight away, but never drops below one life or comes back from out.
+   */
+  setStartLives(id, lives) {
+    const p = this.players.get(id);
+    if (!p || p.isBot || !Number.isInteger(lives)) return false;
+    const n = Math.max(1, Math.min(MAX_LIVES, lives));
+    const delta = n - p.startLives;
+    p.startLives = n;
+    this.livesByName.set(nameKey(p.name), n);
+    if (p.inRound && p.lives > 0 && (this.state === 'countdown' || this.state === 'playing')) {
+      p.lives = Math.max(1, Math.min(MAX_LIVES, p.lives + delta));
+    }
+    return true;
+  }
+
   /** Start a new round, replacing any old bots with `bots` new ones. */
   startRound({ bots = 3, difficulty = 'normal' } = {}) {
     for (const p of [...this.players.values()]) if (p.isBot) this.players.delete(p.id);
@@ -84,7 +108,7 @@ export class Game {
     let i = 0;
     for (const p of this.players.values()) {
       p.inRound = true;
-      p.lives = LIVES;
+      p.lives = p.startLives;
       p.kills = 0;
       p.deaths = 0;
       p.place = 0;
@@ -270,6 +294,7 @@ export class Game {
         pitch: round2(p.pitch),
         hp: p.hp,
         lives: p.lives,
+        startLives: p.startLives,
         alive: p.alive,
         inRound: p.inRound,
         kills: p.kills,

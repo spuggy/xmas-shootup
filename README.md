@@ -11,6 +11,15 @@ can also play solo against bots.
    If macOS asks whether to allow incoming connections for `node`, click **Allow**.
 3. The window shows an address like `http://dads-macbook.local:2512`.
    To use a different port, start it with `npm start -- 8080`.
+4. The window also shows a **Host controls** link (`http://localhost:2512/?host=…`).
+   Open it on the host Mac to see who has joined and give anyone extra lives
+   (**+ / −**, **10**, or **Invincible** = 99 lives). You can stay on the start
+   screen and just watch, or join and play from the same page. The link is
+   secret and changes every time you start the game, so don't share it.
+
+Extra lives start from the next round. During a round, anyone still in gets
+the difference straight away. Settings are remembered by name until the game
+is stopped, so they survive someone reloading the page.
 
 ## Join (everyone else)
 

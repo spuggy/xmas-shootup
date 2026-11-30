@@ -43,6 +43,15 @@
     <div class="panel">
       <h1>Xmas Shootup</h1>
       <p class="tagline">Last one standing wins. Three lives each.</p>
+
+      <!-- Only shown on the host's page (the link printed by npm start). -->
+      <section id="host-panel" class="card host" hidden>
+        <h2>Host controls</h2>
+        <p class="hint host-status">Connecting…</p>
+        <ul class="host-players"></ul>
+        <p class="hint">Lives apply from the next round. During a round, anyone still in
+          gets the difference straight away. You can join and play from this page too.</p>
+      </section>
       <label class="field">Your name
         <input id="name" maxlength="16" autocomplete="off" placeholder="e.g. Grandad">
       </label>
