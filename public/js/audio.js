@@ -119,3 +119,38 @@ export function playDeath() {
 export function playBeep(high) {
   tone('sine', high ? 1320 : 660, high ? 1320 : 660, high ? 0.35 : 0.15, 0.25);
 }
+
+/** Splash screen: a cinematic low boom followed by a flourish of sleigh bells. */
+export function playSplash() {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  // Boom: a falling sub-bass hit with a rumble of filtered noise.
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(110, t);
+  o.frequency.exponentialRampToValueAtTime(32, t + 1.4);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(1, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + 1.9);
+  burst(t, 'lowpass', 300, 1.6, 0.7);
+  burst(t, 'highpass', 2500, 0.08, 0.5);
+  // Sleigh bells: quick bright jingles, then a little rising chime.
+  for (let i = 0; i < 10; i++) burst(t + 0.25 + i * 0.07 + Math.random() * 0.02, 'bandpass', 6500 + Math.random() * 2500, 0.12, 0.35, 8);
+  [1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
+    const b = ctx.createOscillator();
+    const bg = ctx.createGain();
+    const at = t + 0.35 + i * 0.11;
+    b.type = 'triangle';
+    b.frequency.value = f;
+    bg.gain.setValueAtTime(0.0001, at);
+    bg.gain.exponentialRampToValueAtTime(0.22, at + 0.005);
+    bg.gain.exponentialRampToValueAtTime(0.0001, at + 0.9);
+    b.connect(bg).connect(master);
+    b.start(at);
+    b.stop(at + 1);
+  });
+}

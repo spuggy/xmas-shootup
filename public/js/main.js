@@ -7,6 +7,7 @@ import { Gun } from './gun.js';
 import { drawPixelText, drawWreath } from './pixelart.js';
 import { initHost, hearts } from './host.js';
 import { isTouchDevice, TouchControls } from './touch.js';
+import { runSplash } from './splash.js';
 import {
   createBody, moveBody, viewDirection, eyePosition, raycastWorld, rayAabb, playerHitBox, hasLineOfSight,
 } from '/shared/physics.js';
@@ -41,7 +42,10 @@ const updateSolo = () => { $('solo-card').hidden = familyOnly && !hostConfirmed;
 
 // Optional title the host chose (npm start -- --title "..."). Only the
 // host's server has one; solo games opened from it show it too.
-fetch('/config.json').then((r) => (r.ok ? r.json() : {})).then(({ title, familyOnly: fo }) => {
+const config = fetch('/config.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+if (TEST_MODE) $('splash').remove();
+else runSplash($('splash'), config.then((c) => c.title || ''));
+config.then(({ title, familyOnly: fo }) => {
   familyOnly = !!fo;
   updateSolo();
   if (!title) return;

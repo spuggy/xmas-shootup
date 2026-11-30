@@ -34,8 +34,8 @@ someone reloading the page.
 
 ## Join (everyone else)
 
-Open that address in Safari or Chrome, type your name and click **Join family
-game**. Anyone in the lobby can press **Start round**, and you can add bots to
+Open that address in Safari or Chrome. After the intro (press any key or tap
+to skip it), type your name and click **Join family game**. Anyone in the lobby can press **Start round**, and you can add bots to
 fill out the numbers.
 
 ## Play with family in other homes (Tailscale)
