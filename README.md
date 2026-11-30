@@ -9,7 +9,8 @@ can also play solo against bots.
 1. Install Node.js once from https://nodejs.org (the LTS version).
 2. Double-click `start.command` (or run `npm install` and then `npm start`).
    If macOS asks whether to allow incoming connections for `node`, click **Allow**.
-3. The window shows an address like `http://dads-macbook.local:3000`.
+3. The window shows an address like `http://dads-macbook.local:2512`.
+   To use a different port, start it with `npm start -- 8080`.
 
 ## Join (everyone else)
 
@@ -38,7 +39,9 @@ roughly in front of you. If you have a mouse, click the game to aim with it.
 
 ```
 npm install
-npm start      # http://localhost:3000
+npm start              # http://localhost:2512 (25/12!)
+npm start -- 8080      # use a different port
+PORT=8080 npm start    # same thing, via an environment variable
 npm test       # game-logic tests
 ```
 

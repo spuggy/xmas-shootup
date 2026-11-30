@@ -7,4 +7,4 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 [ -d node_modules ] || npm install --no-audit --no-fund
-node server.js
+node server.js "$@"

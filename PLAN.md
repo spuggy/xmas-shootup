@@ -10,7 +10,7 @@ to install, except on the one Mac that hosts the game.
 |---|---|
 | Platform | Browser game (Three.js). Safari or Chrome, no install for players |
 | Network | Same house, same Wi-Fi |
-| Hosting | One Mac runs a tiny Node server; others open `http://<mac-name>.local:3000` |
+| Hosting | One Mac runs a tiny Node server; others open `http://<mac-name>.local:2512` |
 | Look | Low-poly 3D, true 3D with jumping and height |
 | Players | 2–4, teens and adults, no gore |
 | Win rule | Last survivor wins; everyone has 3 lives |
@@ -68,7 +68,7 @@ player who joins mid-round watches until the next round.
 
 1. On the host Mac, install Node.js once from nodejs.org (or `brew install node`).
 2. Double-click `start.command` (or run `npm start`).
-3. The terminal prints the address, for example `http://dads-macbook.local:3000`.
+3. The terminal prints the address, for example `http://dads-macbook.local:2512`.
    Everyone opens it in Safari or Chrome, types a name and joins.
 
 ## Risks and open questions

@@ -10,7 +10,31 @@ import { WebSocketServer } from 'ws';
 import { Game } from './shared/game.js';
 import { TICK_RATE, MAX_PLAYERS, BOT_DIFFICULTY } from './shared/constants.js';
 
-const PORT = Number(process.env.PORT) || 3000;
+const DEFAULT_PORT = 2512; // 25/12 - Christmas Day
+
+/**
+ * Port from the command line (`npm start -- 8080`, `node server.js --port 8080`
+ * or `--port=8080`), then the PORT environment variable, then the default.
+ */
+function choosePort(args) {
+  let value;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--port' || a === '-p') value = args[i + 1];
+    else if (a.startsWith('--port=')) value = a.slice(7);
+    else if (/^\d+$/.test(a)) value = a;
+  }
+  value ??= process.env.PORT;
+  if (value === undefined || value === '') return DEFAULT_PORT;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error(`"${value}" isn't a valid port. Use a number between 1 and 65535, e.g. npm start -- 8080`);
+    process.exit(1);
+  }
+  return port;
+}
+
+const PORT = choosePort(process.argv.slice(2));
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
 // URL prefix -> directory on disk. Nothing outside these is served.
@@ -46,6 +70,8 @@ const sockets = new Map(); // id -> ws
 let nextId = 1;
 
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
+// Listen errors (e.g. port in use) are reported by server.on('error') below.
+wss.on('error', () => {});
 wss.on('connection', (ws) => {
   let id = null;
   ws.on('message', (raw) => {
@@ -92,6 +118,18 @@ setInterval(() => {
   const msg = JSON.stringify({ t: 'snap', snap: game.snapshot(), events: game.drainEvents() });
   for (const ws of sockets.values()) if (ws.readyState === 1) ws.send(msg);
 }, 1000 / TICK_RATE);
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`\n  Port ${PORT} is already in use (is the game already running in another window?).`);
+    console.error(`  Pick another one, e.g.:  npm start -- ${PORT + 1}\n`);
+  } else if (err.code === 'EACCES') {
+    console.error(`\n  Not allowed to use port ${PORT}. Ports below 1024 need admin rights; try e.g. npm start -- 8080\n`);
+  } else {
+    console.error(err);
+  }
+  process.exit(1);
+});
 
 server.listen(PORT, () => {
   const host = os.hostname().replace(/\.local$/, '');
