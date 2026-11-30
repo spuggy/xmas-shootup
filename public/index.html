@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Family Arena</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="game"></div>
+
+  <div id="hud" hidden>
+    <div id="vignette"></div>
+    <div id="crosshair"><div id="hitmarker"></div></div>
+    <div id="alive"></div>
+    <div id="feed"></div>
+    <div id="center"></div>
+    <div id="status">
+      <div id="lives"></div>
+      <div id="hp-bar"><div id="hp-fill"></div><span id="hp-text"></span></div>
+    </div>
+    <div id="scoreboard" class="panel" hidden></div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="panel">
+      <h1>Family Arena</h1>
+      <p class="tagline">Last one standing wins. Three lives each.</p>
+      <label class="field">Your name
+        <input id="name" maxlength="16" autocomplete="off" placeholder="e.g. Grandad">
+      </label>
+
+      <div class="cards">
+        <section class="card">
+          <h2>Solo vs bots</h2>
+          <div class="row">
+            <label>Bots
+              <select id="solo-bots">
+                <option>1</option><option>2</option><option selected>3</option>
+                <option>4</option><option>5</option>
+              </select>
+            </label>
+            <label>Difficulty
+              <select id="solo-diff">
+                <option value="easy">Easy</option>
+                <option value="normal" selected>Normal</option>
+                <option value="hard">Hard</option>
+              </select>
+            </label>
+          </div>
+          <button id="play-solo" class="primary">Play solo</button>
+        </section>
+        <section class="card">
+          <h2>Family game</h2>
+          <p class="hint">Everyone on the same Wi-Fi opens this page and joins.</p>
+          <button id="join" class="primary">Join family game</button>
+          <p id="join-error" class="error"></p>
+        </section>
+      </div>
+
+      <details class="controls">
+        <summary>Controls &amp; settings</summary>
+        <p><b>WASD</b> or arrows: move · <b>Mouse</b>: aim · <b>Click</b>: shoot (hold for auto) ·
+           <b>Space</b>: jump · <b>Tab</b>: scores · <b>Esc</b>: release mouse</p>
+        <label class="field">Mouse sensitivity
+          <input id="sens" type="range" min="0.0006" max="0.006" step="0.0002">
+        </label>
+      </details>
+    </div>
+  </div>
+
+  <div id="lobby" class="overlay" hidden>
+    <div class="panel">
+      <h1>Lobby</h1>
+      <p class="hint">Others join by opening <b id="lobby-url"></b></p>
+      <ul id="lobby-players"></ul>
+      <div class="row">
+        <label>Add bots
+          <select id="lobby-bots">
+            <option>0</option><option selected>1</option><option>2</option>
+            <option>3</option><option>4</option>
+          </select>
+        </label>
+        <label>Difficulty
+          <select id="lobby-diff">
+            <option value="easy">Easy</option>
+            <option value="normal" selected>Normal</option>
+            <option value="hard">Hard</option>
+          </select>
+        </label>
+      </div>
+      <button id="lobby-start" class="primary">Start round</button>
+      <p class="hint">Anyone can press Start. The round begins for everybody here.</p>
+      <button id="lobby-leave" class="link">Leave</button>
+    </div>
+  </div>
+
+  <div id="results" class="overlay" hidden>
+    <div class="panel">
+      <h1 id="results-title"></h1>
+      <table id="results-table"></table>
+      <div class="row center" id="results-solo">
+        <button id="again" class="primary">Play again</button>
+        <button id="to-menu">Menu</button>
+      </div>
+      <p class="hint" id="results-multi"></p>
+    </div>
+  </div>
+
+  <div id="click-to-play" class="overlay" hidden>
+    <div class="panel small">
+      <h2>Click to play</h2>
+      <p class="hint">Your mouse controls aiming. Press Esc to get it back.</p>
+      <button id="quit" class="link">Quit to menu</button>
+    </div>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

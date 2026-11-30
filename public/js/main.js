@@ -1,0 +1,419 @@
+// Client entry point: menus, input, the frame loop and the HUD.
+
+import { World } from './world.js';
+import { LocalTransport, NetTransport } from './transports.js';
+import * as sfx from './audio.js';
+import { createBody, moveBody, viewDirection, eyePosition, raycastWorld, rayAabb, playerHitBox } from '/shared/physics.js';
+import { FIRE_INTERVAL, MAX_HEALTH, LIVES, WEAPON_RANGE } from '/shared/constants.js';
+
+const $ = (id) => document.getElementById(id);
+const TEST_MODE = new URLSearchParams(location.search).has('test'); // automated tests: no pointer lock
+
+// ---------- settings (remembered per browser; storage may be unavailable) ----------
+function load(key, fallback) {
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+function save(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* ignore */ }
+}
+$('name').value = load('fa-name', '');
+$('sens').value = load('fa-sens', '0.0022');
+$('sens').addEventListener('input', () => save('fa-sens', $('sens').value));
+const playerName = () => $('name').value.trim() || 'Player';
+
+// ---------- world and state ----------
+const world = new World($('game'));
+let transport = null;
+let mode = null; // 'solo' | 'multi'
+let soloOpts = null;
+let snap = null;
+let myInfo = null; // my entry in the latest snapshot
+const me = { body: null, yaw: 0, pitch: 0, seq: 0, lastFire: -Infinity, diedAt: 0 };
+const keys = new Set();
+let firing = false;
+let clock = 0;
+let lastCountdown = null;
+const flashes = []; // {text, until}
+let damageFlash = 0;
+let hitFlash = 0;
+
+const isLocked = () => TEST_MODE || document.pointerLockElement === world.canvas;
+const nameOf = (id) => snap?.players.find((p) => p.id === id)?.name ?? '?';
+const colorOf = (id) => snap?.players.find((p) => p.id === id)?.color ?? '#fff';
+
+// ---------- input ----------
+addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
+  if (e.code === 'Tab') e.preventDefault();
+  keys.add(e.code);
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); firing = false; });
+addEventListener('mousedown', (e) => { if (e.button === 0 && isLocked()) firing = true; });
+addEventListener('mouseup', (e) => { if (e.button === 0) firing = false; });
+addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement !== world.canvas) return;
+  const s = Number($('sens').value);
+  me.yaw -= e.movementX * s;
+  me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - e.movementY * s));
+});
+
+function lockPointer() {
+  sfx.unlockAudio();
+  if (TEST_MODE) return;
+  const req = world.canvas.requestPointerLock?.();
+  if (req && req.catch) req.catch(() => {}); // e.g. relocking too soon after Esc
+}
+
+function moveInput() {
+  const has = (...c) => c.some((k) => keys.has(k));
+  return {
+    forward: (has('KeyW', 'ArrowUp') ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0),
+    strafe: (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0),
+    jump: has('Space'),
+  };
+}
+
+// ---------- menus ----------
+function show(id, on) { $(id).hidden = !on; }
+
+function startSolo() {
+  save('fa-name', playerName());
+  soloOpts = { bots: Number($('solo-bots').value), difficulty: $('solo-diff').value };
+  setTransport(new LocalTransport(playerName()), 'solo');
+  transport.start(soloOpts);
+  lockPointer();
+}
+
+async function joinMulti() {
+  save('fa-name', playerName());
+  $('join-error').textContent = '';
+  try {
+    const t = await NetTransport.connect(playerName());
+    t.onClose = () => { if (transport === t) { quitToMenu(); $('join-error').textContent = 'Lost connection to the host.'; } };
+    setTransport(t, 'multi');
+    sfx.unlockAudio();
+  } catch (err) {
+    $('join-error').textContent = err.message;
+  }
+}
+
+function setTransport(t, m) {
+  transport?.close();
+  transport = t;
+  mode = m;
+  snap = null;
+  me.body = null;
+  transport.onMessage = onMessage;
+  world.setViewmodelColor('#ffffff');
+  $('feed').replaceChildren();
+}
+
+function quitToMenu() {
+  const t = transport;
+  transport = null;
+  mode = null;
+  snap = null;
+  me.body = null;
+  t?.close();
+  if (document.pointerLockElement) document.exitPointerLock();
+  world.syncPlayers([], null, 0);
+}
+
+$('play-solo').onclick = startSolo;
+$('join').onclick = joinMulti;
+$('again').onclick = () => { transport.start(soloOpts); lockPointer(); };
+$('to-menu').onclick = quitToMenu;
+$('quit').onclick = (e) => { e.stopPropagation(); quitToMenu(); };
+$('click-to-play').onclick = lockPointer;
+$('lobby-leave').onclick = quitToMenu;
+$('lobby-start').onclick = () => {
+  transport.start({ bots: Number($('lobby-bots').value), difficulty: $('lobby-diff').value });
+  lockPointer();
+};
+$('lobby-url').textContent = location.host.startsWith('localhost')
+  ? `this Mac's address (shown in the host's terminal)`
+  : `http://${location.host}`;
+
+// ---------- events from the game ----------
+function feed(parts, cls) {
+  const div = document.createElement('div');
+  if (cls) div.className = cls;
+  for (const [text, color] of parts) {
+    const s = document.createElement('span');
+    s.textContent = text; // names are user input: never use innerHTML
+    if (color) s.style.color = color;
+    div.append(s);
+  }
+  $('feed').prepend(div);
+  while ($('feed').children.length > 6) $('feed').lastChild.remove();
+  setTimeout(() => div.remove(), 6000);
+}
+
+function flash(text, seconds = 1.5) {
+  flashes.push({ text, until: clock + seconds });
+}
+
+function onMessage(s, events) {
+  snap = s;
+  myInfo = s.players.find((p) => p.id === transport.myId) || null;
+  if (myInfo) world.setViewmodelColor(myInfo.color);
+  const myId = transport.myId;
+
+  for (const e of events) {
+    switch (e.type) {
+      case 'spawn':
+        if (e.id === myId) {
+          me.body = createBody(e.x, e.y, e.z);
+          me.yaw = e.yaw;
+          me.pitch = 0;
+          me.seq = e.seq;
+        }
+        break;
+      case 'shot':
+        if (e.id !== myId) {
+          world.addTracer(world.avatarMuzzle(e.id, e.from), e.to, colorOf(e.id));
+          const d = Math.hypot(e.from[0] - world.camera.position.x, e.from[2] - world.camera.position.z);
+          sfx.playShot(Math.max(0.08, 1 - d / 45));
+        }
+        break;
+      case 'hit':
+        if (e.id === myId) { damageFlash = 1; sfx.playHurt(); }
+        if (e.by === myId) {
+          hitFlash = 0.15;
+          $('hitmarker').classList.toggle('head', e.head);
+          sfx.playHitMarker(e.head);
+        }
+        break;
+      case 'kill':
+        feed([[nameOf(e.killer), colorOf(e.killer)], [e.head ? '  ◎ headshot  ' : '  ✕  '], [nameOf(e.victim), colorOf(e.victim)]]);
+        if (e.victim === myId) { me.diedAt = clock; sfx.playDeath(); }
+        if (e.killer === myId) { sfx.playKill(); flash(`You got ${nameOf(e.victim)}!`, 1.2); }
+        break;
+      case 'eliminated':
+        if (e.id !== myId) feed([[nameOf(e.id), colorOf(e.id)], [' is out']], 'sys');
+        break;
+      case 'go':
+        flash('GO!', 0.8);
+        sfx.playBeep(true);
+        break;
+      case 'join':
+        if (mode === 'multi' && e.id !== myId) feed([[e.name], [' joined']], 'sys');
+        break;
+      case 'leave':
+        if (mode === 'multi') feed([[e.name], [' left']], 'sys');
+        break;
+      default:
+    }
+  }
+}
+
+// ---------- shooting ----------
+function tryFire() {
+  if (!firing || !isLocked() || !myInfo?.alive || snap?.state !== 'playing' || !me.body) return;
+  if (clock - me.lastFire < FIRE_INTERVAL) return;
+  me.lastFire = clock;
+  transport.fire(me.yaw, me.pitch);
+
+  // Local effects straight away; the game decides hits and damage.
+  const o = eyePosition(me.body);
+  const d = viewDirection(me.yaw, me.pitch);
+  let t = raycastWorld(o, d, WEAPON_RANGE);
+  for (const p of snap.players) {
+    if (p.id === transport.myId || !p.alive || !p.inRound) continue;
+    const hb = playerHitBox(p);
+    t = Math.min(t, rayAabb(o, d, hb.min, hb.max));
+  }
+  world.kick();
+  world.addTracer(world.myMuzzle(), o.map((v, i) => v + d[i] * t), myInfo.color);
+  sfx.playShot(1);
+}
+
+// ---------- HUD ----------
+let lastUiKey = '';
+
+function renderTable(table, rows) {
+  const head = document.createElement('tr');
+  for (const h of ['', 'Player', 'Kills', 'Lives']) {
+    const th = document.createElement('th');
+    th.textContent = h;
+    if (h === 'Kills' || h === 'Lives') th.className = 'num';
+    head.append(th);
+  }
+  const trs = rows.map((p, i) => {
+    const tr = document.createElement('tr');
+    const cells = [
+      p.place ? `#${p.place}` : `${i + 1}`,
+      p.name + (p.id === transport.myId ? ' (you)' : '') + (p.isBot ? ' 🤖' : ''),
+      String(p.kills),
+      p.lives > 0 ? '♥'.repeat(p.lives) : 'out',
+    ];
+    cells.forEach((c, j) => {
+      const td = document.createElement('td');
+      td.textContent = c;
+      if (j === 1) td.style.color = p.color;
+      if (j >= 2) td.className = 'num';
+      tr.append(td);
+    });
+    return tr;
+  });
+  table.replaceChildren(head, ...trs);
+}
+
+function standings() {
+  return snap.players.filter((p) => p.inRound).sort((a, b) =>
+    (a.place || 99) - (b.place || 99) || b.lives - a.lives || b.kills - a.kills);
+}
+
+function updateUi(dt) {
+  const state = snap?.state;
+  const inGame = !!transport;
+  const playingish = state === 'countdown' || state === 'playing';
+  const meIn = !!myInfo?.inRound;
+
+  show('menu', !inGame);
+  show('lobby', mode === 'multi' && state === 'lobby');
+  // Solo results stay up after the game drops back to its lobby state.
+  show('results', inGame && (state === 'ended' || (mode === 'solo' && state === 'lobby')));
+  show('hud', inGame && (playingish || state === 'ended'));
+  show('click-to-play', inGame && playingish && meIn && !isLocked());
+  show('results-solo', mode === 'solo');
+  show('results-multi', mode === 'multi');
+  if (transport instanceof LocalTransport) transport.paused = !isLocked() && playingish;
+
+  if (!snap) return;
+
+  // Rebuild lists only when something they show has changed.
+  const uiKey = JSON.stringify([state, snap.players.map((p) => [p.id, p.name, p.lives, p.kills, p.place])]);
+  if (uiKey !== lastUiKey) {
+    lastUiKey = uiKey;
+    if (mode === 'multi' && state === 'lobby') {
+      const lis = snap.players.filter((p) => !p.isBot).map((p) => {
+        const li = document.createElement('li');
+        const sw = document.createElement('span');
+        sw.className = 'swatch';
+        sw.style.background = p.color;
+        const n = document.createElement('span');
+        n.textContent = p.name;
+        li.append(sw, n);
+        if (p.id === transport.myId) {
+          const y = document.createElement('span');
+          y.className = 'you';
+          y.textContent = '(you)';
+          li.append(y);
+        }
+        return li;
+      });
+      $('lobby-players').replaceChildren(...lis);
+    }
+    if (state === 'ended') {
+      const w = snap.players.find((p) => p.id === snap.winnerId);
+      $('results-title').textContent = !w ? 'Draw!' : w.id === transport.myId ? 'You win! 🏆' : `${w.name} wins!`;
+      renderTable($('results-table'), standings());
+    }
+  }
+  if (state === 'ended' && mode === 'multi') {
+    $('results-multi').textContent = `Back to the lobby in ${Math.ceil(snap.timer)}…`;
+  }
+
+  // Scoreboard (hold Tab)
+  const sb = $('scoreboard');
+  sb.hidden = !(keys.has('Tab') && playingish);
+  if (!sb.hidden) {
+    let t = sb.querySelector('table');
+    if (!t) { t = document.createElement('table'); sb.append(t); }
+    renderTable(t, standings());
+  }
+
+  // Health and lives
+  const hp = myInfo?.alive ? myInfo.hp : 0;
+  $('hp-fill').style.transform = `scaleX(${hp / MAX_HEALTH})`;
+  $('hp-fill').style.background = hp > 50 ? 'var(--good)' : hp > 25 ? 'var(--accent)' : 'var(--danger)';
+  $('hp-text').textContent = String(hp);
+  const lives = myInfo?.lives ?? 0;
+  const hearts = [];
+  for (let i = 0; i < LIVES; i++) {
+    const s = document.createElement('span');
+    s.textContent = '♥';
+    if (i >= lives) s.className = 'lost';
+    hearts.push(s);
+  }
+  if ($('lives').dataset.n !== String(lives)) { $('lives').dataset.n = lives; $('lives').replaceChildren(...hearts); }
+  show('status', meIn);
+  show('crosshair', !!myInfo?.alive);
+
+  const left = snap.players.filter((p) => p.inRound && p.lives > 0).length;
+  $('alive').textContent = `${left} left`;
+
+  // Centre message: countdown, then flashes, then death/spectator info.
+  const center = $('center');
+  let text = '';
+  let big = false;
+  if (state === 'countdown') {
+    const n = Math.ceil(snap.timer);
+    text = String(n);
+    big = true;
+    if (n !== lastCountdown) { lastCountdown = n; sfx.playBeep(false); }
+  } else {
+    lastCountdown = null;
+    while (flashes.length && flashes[0].until < clock) flashes.shift();
+    if (flashes.length) text = flashes[flashes.length - 1].text;
+    else if (state === 'playing' && !meIn) text = 'Round in progress. You\'ll join the next one.';
+    else if (state === 'playing' && myInfo && !myInfo.alive && myInfo.lives > 0) {
+      text = `Respawning in ${Math.ceil(myInfo.respawnIn)}…`;
+    } else if (state === 'playing' && myInfo && myInfo.lives === 0) {
+      text = `You're out! (#${myInfo.place})\nWatching the rest of the round…`;
+    }
+  }
+  center.textContent = text;
+  center.classList.toggle('big', big);
+
+  damageFlash = Math.max(0, damageFlash - dt * 2.5);
+  $('vignette').style.opacity = String(damageFlash);
+  hitFlash = Math.max(0, hitFlash - dt);
+  $('hitmarker').style.opacity = hitFlash > 0 ? '1' : '0';
+}
+
+// ---------- frame loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  clock += dt;
+
+  if (transport) {
+    const alive = !!(myInfo?.alive && me.body);
+    let moving = false;
+    if (alive) {
+      const input = isLocked() && snap?.state === 'playing' ? moveInput() : { forward: 0, strafe: 0, jump: false };
+      moving = (input.forward || input.strafe) && me.body.onGround;
+      moveBody(me.body, input, me.yaw, dt);
+      transport.sendState({ x: me.body.x, y: me.body.y, z: me.body.z, yaw: me.yaw, pitch: me.pitch, seq: me.seq });
+      tryFire();
+    }
+    transport.update(dt);
+
+    if (snap) world.syncPlayers(snap.players, transport.myId, dt);
+    if (myInfo?.alive && me.body) world.setFirstPerson(me.body, me.yaw, me.pitch, moving, dt);
+    else if (myInfo?.inRound && me.body && clock - me.diedAt < 3 && snap.state !== 'lobby') {
+      world.setDeathCam(me.body, me.yaw, clock - me.diedAt);
+    } else world.setOverview(clock);
+  } else {
+    world.setOverview(clock);
+  }
+
+  world.updateEffects(dt);
+  updateUi(dt);
+  world.render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Hooks for automated browser tests.
+window.__arena = {
+  get snap() { return snap; },
+  get myId() { return transport?.myId; },
+  me,
+  keys,
+  setFiring(v) { firing = v; },
+};

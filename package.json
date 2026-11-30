@@ -1,0 +1,15 @@
+{
+  "name": "family-arena",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lightweight LAN browser FPS for family games",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "three": "0.160.0",
+    "ws": "8.18.0"
+  }
+}
