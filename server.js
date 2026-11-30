@@ -25,18 +25,30 @@ function isHostKey(key) {
 }
 
 /**
- * Port from the command line (`npm start -- 8080`, `node server.js --port 8080`
- * or `--port=8080`), then the PORT environment variable, then the default.
+ * Start-up options from the command line, then environment variables:
+ *   port:  `npm start -- 8080`, `--port 8080` or `--port=8080`, or PORT
+ *   title: `npm start -- --title "Spence Family Christmas"`, `--title=...`,
+ *          plain text (`npm start -- "Spence Family Christmas"`), or TITLE.
+ *          Optional; shown at the top of everyone's screen.
  */
-function choosePort(args) {
-  let value;
+function parseArgs(args) {
+  let port;
+  let title;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '--port' || a === '-p') value = args[i + 1];
-    else if (a.startsWith('--port=')) value = a.slice(7);
-    else if (/^\d+$/.test(a)) value = a;
+    if (a === '--port' || a === '-p') port = args[++i];
+    else if (a.startsWith('--port=')) port = a.slice(7);
+    else if (a === '--title' || a === '-t') title = args[++i];
+    else if (a.startsWith('--title=')) title = a.slice(8);
+    else if (/^\d+$/.test(a)) port = a;
+    else if (!a.startsWith('-')) title = title === undefined ? a : `${title} ${a}`;
   }
-  value ??= process.env.PORT;
+  port ??= process.env.PORT;
+  title ??= process.env.TITLE;
+  return { port: checkPort(port), title: String(title ?? '').trim().slice(0, 60) };
+}
+
+function checkPort(value) {
   if (value === undefined || value === '') return DEFAULT_PORT;
   const port = Number(value);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -46,7 +58,7 @@ function choosePort(args) {
   return port;
 }
 
-const PORT = choosePort(process.argv.slice(2));
+const { port: PORT, title: TITLE } = parseArgs(process.argv.slice(2));
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
 // URL prefix -> directory on disk. Nothing outside these is served.
@@ -61,6 +73,11 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const server = http.createServer((req, res) => {
   let url;
   try { url = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); res.end(); return; }
+  if (url === '/config.json') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+    res.end(JSON.stringify({ title: TITLE }));
+    return;
+  }
   for (const [prefix, dir] of MOUNTS) {
     if (!url.startsWith(prefix)) continue;
     let file = path.join(dir, url.slice(prefix.length) || 'index.html');
@@ -178,6 +195,7 @@ server.on('error', (err) => {
 server.listen(PORT, () => {
   const [first, ...rest] = shareAddresses();
   console.log('\n  Xmas Shootup is running!\n');
+  if (TITLE) console.log(`  Title:            ${TITLE}\n`);
   console.log(`  On this Mac:      http://localhost:${PORT}`);
   console.log(`  Everyone else:    ${first}`);
   for (const a of rest) console.log(`                    ${a}`);

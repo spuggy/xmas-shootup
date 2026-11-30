@@ -33,6 +33,17 @@ for (const id of ['solo-diff', 'lobby-diff']) {
 }
 const playerName = () => $('name').value.trim() || 'Player';
 
+// Optional title the host chose (npm start -- --title "..."). Only the
+// host's server has one; solo games opened from it show it too.
+fetch('/config.json').then((r) => (r.ok ? r.json() : {})).then(({ title }) => {
+  if (!title) return;
+  for (const el of document.querySelectorAll('.event-title')) {
+    el.textContent = title; // the host's text: never innerHTML
+    el.hidden = false;
+  }
+  document.title = `${title} · Xmas Shootup`;
+}).catch(() => {});
+
 // The host's page (the link `npm start` prints) also gets the host controls.
 const hostKey = new URLSearchParams(location.search).get('host');
 if (hostKey) initHost(hostKey, $('host-panel'));
