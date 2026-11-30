@@ -82,7 +82,21 @@ No mouse needed, and the keys are shown on screen the whole time.
 | Tab | Scores |
 | Esc / Enter | Pause / resume |
 
-Keyboard players get Doom-style auto-aim: shots lock onto an enemy who is
+**On an iPad** the game spots the iPad and shows on-screen controls instead
+(Macs never see them):
+
+| | |
+|---|---|
+| Left thumb, anywhere on the left half | Move and step sideways (joystick) |
+| Drag on the right half | Turn |
+| FIRE (hold) | Shoot; drag your thumb on it to turn while shooting |
+| JUMP | Jump |
+| ❚❚ / Scores | Pause / hold to see scores |
+
+Hold the iPad sideways. To force the controls on or off on any device, add
+`?touch=1` or `?touch=0` to the address.
+
+Keyboard and iPad players get Doom-style auto-aim: shots lock onto an enemy who is
 roughly in front of you. If you have a mouse, click the game to aim with it.
 
 ## Development

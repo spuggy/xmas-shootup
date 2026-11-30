@@ -6,6 +6,7 @@ import * as sfx from './audio.js';
 import { Gun } from './gun.js';
 import { drawPixelText, drawWreath } from './pixelart.js';
 import { initHost, hearts } from './host.js';
+import { isTouchDevice, TouchControls } from './touch.js';
 import {
   createBody, moveBody, viewDirection, eyePosition, raycastWorld, rayAabb, playerHitBox, hasLineOfSight,
 } from '/shared/physics.js';
@@ -68,6 +69,17 @@ const nameOf = (id) => snap?.players.find((p) => p.id === id)?.name ?? '?';
 const colorOf = (id) => snap?.players.find((p) => p.id === id)?.color ?? '#fff';
 
 // ---------- input ----------
+// iPads get on-screen controls; everyone else never sees them.
+let pausedAt = -Infinity;
+const touch = isTouchDevice()
+  ? new TouchControls($('touch'), {
+    turnSpeed: () => Number($('turn').value),
+    onPause: () => { active = false; pausedAt = clock; },
+  })
+  : null;
+document.body.classList.toggle('touch', !!touch);
+if (touch) document.addEventListener('gesturestart', (e) => e.preventDefault()); // no pinch-zoom mid-game
+
 // Keyboard-only play is the default; a mouse (pointer lock) is optional.
 const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'Space', 'Tab',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
@@ -107,10 +119,11 @@ function activate(withMouse) {
 
 function moveInput() {
   const has = (...c) => c.some((k) => keys.has(k));
+  const clamp = (v) => Math.max(-1, Math.min(1, v));
   return {
-    forward: (has('KeyW', 'ArrowUp') ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0),
-    strafe: (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0),
-    jump: has('KeyE'),
+    forward: clamp((has('KeyW', 'ArrowUp') ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0) + (touch?.forward ?? 0)),
+    strafe: clamp((has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0) + (touch?.strafe ?? 0)),
+    jump: has('KeyE') || !!touch?.jump,
   };
 }
 
@@ -175,7 +188,10 @@ $('join').onclick = joinMulti;
 $('again').onclick = () => { transport.start(soloOpts); activate(false); };
 $('to-menu').onclick = quitToMenu;
 $('quit').onclick = (e) => { e.stopPropagation(); quitToMenu(); };
-$('click-to-play').onclick = () => activate(true);
+$('click-to-play').onclick = () => {
+  if (clock - pausedAt < 0.4) return; // the tap on the pause button itself
+  activate(!touch); // no mouse on an iPad
+};
 $('lobby-leave').onclick = quitToMenu;
 $('lobby-start').onclick = () => {
   transport.start({ bots: Number($('lobby-bots').value), difficulty: $('lobby-diff').value });
@@ -289,7 +305,7 @@ function aimFor(o) {
 }
 
 function tryFire() {
-  const wantFire = mouseFiring || keys.has('Space');
+  const wantFire = mouseFiring || keys.has('Space') || !!touch?.fire;
   if (!wantFire || !isActive() || !myInfo?.alive || snap?.state !== 'playing' || !me.body) return;
   if (clock - me.lastFire < FIRE_INTERVAL) return;
   me.lastFire = clock;
@@ -378,6 +394,7 @@ function updateUi(dt) {
   show('results', inGame && (state === 'ended' || (mode === 'solo' && state === 'lobby')));
   show('hud', inGame && (playingish || state === 'ended'));
   show('click-to-play', inGame && playingish && meIn && !isActive());
+  touch?.setVisible(inGame && playingish && meIn && isActive());
   show('results-solo', mode === 'solo');
   show('results-multi', mode === 'multi');
   if (hostKey) placeHostPanel(!inGame ? 'menu' : mode === 'multi' && state === 'lobby' ? 'lobby' : null);
@@ -420,7 +437,7 @@ function updateUi(dt) {
 
   // Scoreboard (hold Tab)
   const sb = $('scoreboard');
-  sb.hidden = !(keys.has('Tab') && playingish);
+  sb.hidden = !((keys.has('Tab') || touch?.scores) && playingish);
   if (!sb.hidden) {
     let t = sb.querySelector('table');
     if (!t) { t = document.createElement('table'); sb.append(t); }
@@ -479,9 +496,11 @@ function frame(now) {
 
   if (transport) {
     const alive = !!(myInfo?.alive && me.body);
+    const touchTurn = touch ? touch.takeTurn() : 0; // drags while dead are dropped
     let moving = false;
     if (alive) {
       if (isActive()) keyboardTurn(dt);
+      if (isActive()) me.yaw += touchTurn;
       // Keyboard players can't look up/down, so level the view back out.
       if (keyboardAiming()) me.pitch *= Math.exp(-dt * 4);
       const input = isActive() && snap?.state === 'playing' ? moveInput() : { forward: 0, strafe: 0, jump: false };
@@ -516,5 +535,6 @@ window.__arena = {
   get myId() { return transport?.myId; },
   me,
   keys,
+  touch,
   setFiring(v) { mouseFiring = v; },
 };

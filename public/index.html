@@ -26,6 +26,15 @@
       <div class="sb-cell"><canvas id="sb-left"></canvas><span>LEFT</span></div>
     </div>
     <div id="scoreboard" class="panel" hidden></div>
+    <!-- iPad / touch controls (only on touch devices, see touch.js). -->
+    <div id="touch" hidden>
+      <div class="stick-base" hidden><div class="stick-knob"></div></div>
+      <button class="t-btn t-pause" aria-label="Pause">❚❚</button>
+      <button class="t-btn t-scores">Scores</button>
+      <button class="t-btn t-jump">JUMP</button>
+      <button class="t-btn t-fire">FIRE</button>
+      <div class="t-hint">Left thumb: move · Right side: drag to turn</div>
+    </div>
     <!-- Always on screen so nobody has to remember the keys. -->
     <div id="hud-keys">
       <div class="keyguide">
@@ -89,7 +98,11 @@
 
       <section class="controls">
         <h2>Controls</h2>
-        <div class="keyguide">
+        <p class="touch-only touch-guide">On iPad: put your <b>left thumb</b> anywhere on the left
+          to move, <b>drag on the right</b> to turn, and hold <b>FIRE</b> to shoot (you can drag
+          your thumb on FIRE to turn while shooting). Shots aim themselves at anyone roughly in
+          front of you.</p>
+        <div class="keyguide kb-only">
         <div><kbd>W</kbd><kbd>S</kbd> or <kbd>↑</kbd><kbd>↓</kbd> move</div>
         <div><kbd>A</kbd><kbd>D</kbd> step sideways</div>
         <div><kbd>←</kbd><kbd>→</kbd> turn</div>
@@ -97,13 +110,13 @@
         <div><kbd>E</kbd> jump</div>
         <div><kbd>Tab</kbd> scores · <kbd>Esc</kbd> pause</div>
       </div>
-        <p class="hint">No mouse needed: shots aim themselves at anyone roughly in front of you.
+        <p class="hint kb-only">No mouse needed: shots aim themselves at anyone roughly in front of you.
           Got a mouse? Click the game to aim with it instead.</p>
         <div class="row">
-          <label>Turn speed (arrow keys)
+          <label>Turn speed
             <input id="turn" type="range" min="1.2" max="4.5" step="0.1">
           </label>
-          <label>Mouse sensitivity
+          <label class="kb-only">Mouse sensitivity
             <input id="sens" type="range" min="0.0006" max="0.006" step="0.0002">
           </label>
           <label class="check"><input id="retro" type="checkbox"> Chunky retro pixels</label>
@@ -154,8 +167,9 @@
   <div id="click-to-play" class="overlay" hidden>
     <div class="panel small">
       <h2>Paused</h2>
-      <p>Press <kbd>Enter</kbd> to play</p>
-      <p class="hint">or click here to aim with a mouse (Esc to release it)</p>
+      <p class="kb-only">Press <kbd>Enter</kbd> to play</p>
+      <p class="hint kb-only">or click here to aim with a mouse (Esc to release it)</p>
+      <p class="touch-only">Tap here to play</p>
       <button id="quit" class="link">Quit to menu</button>
     </div>
   </div>
