@@ -1,4 +1,4 @@
-# Family Arena: plan
+# Xmas Shootup: plan
 
 A lightweight first-person arena shooter for 2–4 players on the home Wi-Fi,
 plus a solo mode against bots. It runs in the browser on any Mac with nothing
@@ -18,7 +18,7 @@ to install, except on the one Mac that hosts the game.
 | Weapon | One hitscan blaster: 25 damage to the body, 50 to the head, about 4.5 shots per second, no ammo or pickups |
 | Solo | Same arena and rules against 3–5 bots; bots can also fill empty multiplayer slots |
 | Arena | One hand-built arena |
-| Code | Separate repo (`family-arena`), kept apart from yo-family |
+| Code | Separate public repo (`xmas-shootup`), kept apart from yo-family |
 
 ## Architecture
 

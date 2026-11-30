@@ -1,4 +1,4 @@
-# Family Arena
+# Xmas Shootup
 
 A lightweight first-person arena shooter for the family, played in the browser
 on the home Wi-Fi. Last one standing wins, and everyone gets three lives. You

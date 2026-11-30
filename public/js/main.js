@@ -16,9 +16,9 @@ function load(key, fallback) {
 function save(key, value) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
-$('name').value = load('fa-name', '');
-$('sens').value = load('fa-sens', '0.0022');
-$('sens').addEventListener('input', () => save('fa-sens', $('sens').value));
+$('name').value = load('xs-name', '');
+$('sens').value = load('xs-sens', '0.0022');
+$('sens').addEventListener('input', () => save('xs-sens', $('sens').value));
 const playerName = () => $('name').value.trim() || 'Player';
 
 // ---------- world and state ----------
@@ -78,7 +78,7 @@ function moveInput() {
 function show(id, on) { $(id).hidden = !on; }
 
 function startSolo() {
-  save('fa-name', playerName());
+  save('xs-name', playerName());
   soloOpts = { bots: Number($('solo-bots').value), difficulty: $('solo-diff').value };
   setTransport(new LocalTransport(playerName()), 'solo');
   transport.start(soloOpts);
@@ -86,7 +86,7 @@ function startSolo() {
 }
 
 async function joinMulti() {
-  save('fa-name', playerName());
+  save('xs-name', playerName());
   $('join-error').textContent = '';
   try {
     const t = await NetTransport.connect(playerName());

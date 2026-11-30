@@ -1,4 +1,4 @@
-// Family Arena host server: serves the game files and runs one shared Game
+// Xmas Shootup host server: serves the game files and runs one shared Game
 // over WebSockets. Start with `npm start` (or double-click start.command).
 
 import http from 'node:http';
@@ -96,7 +96,7 @@ server.listen(PORT, () => {
   const host = os.hostname().replace(/\.local$/, '');
   const ips = Object.values(os.networkInterfaces()).flat()
     .filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a.address);
-  console.log('\n  Family Arena is running!\n');
+  console.log('\n  Xmas Shootup is running!\n');
   console.log(`  On this Mac:      http://localhost:${PORT}`);
   console.log(`  Everyone else:    http://${host}.local:${PORT}`);
   for (const ip of ips) console.log(`                    http://${ip}:${PORT}`);
