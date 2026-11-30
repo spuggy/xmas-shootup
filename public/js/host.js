@@ -13,7 +13,8 @@ export const hearts = (n) => (n <= 5 ? '♥'.repeat(n) : `♥ ${n}`);
 
 const QUICK = [[LIVES, 'Normal'], [10, '10'], [MAX_LIVES, 'Invincible']];
 
-export function initHost(key, panel) {
+/** onConfirmed(): called once the server has accepted the host link. */
+export function initHost(key, panel, onConfirmed = () => {}) {
   const $ = (sel) => panel.querySelector(sel);
   const list = $('.host-players');
   const status = $('.host-status');
@@ -91,6 +92,7 @@ export function initHost(key, panel) {
     ws.onmessage = (e) => {
       const msg = JSON.parse(e.data);
       if (msg.t === 'hostok') {
+        onConfirmed();
         status.textContent = 'Others join by opening ' + msg.addresses.join('  or  ');
         status.classList.remove('error');
       } else if (msg.t === 'badkey') {

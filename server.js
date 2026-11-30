@@ -30,22 +30,26 @@ function isHostKey(key) {
  *   title: `npm start -- --title "Spence Family Christmas"`, `--title=...`,
  *          plain text (`npm start -- "Spence Family Christmas"`), or TITLE.
  *          Optional; shown at the top of everyone's screen.
+ *   familyOnly: `--family-only` (or FAMILY_ONLY=1) hides solo play from
+ *          everyone except the host page, so the only choice is to join.
  */
 function parseArgs(args) {
   let port;
   let title;
+  let familyOnly = ['1', 'true', 'yes'].includes(String(process.env.FAMILY_ONLY || '').toLowerCase());
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--port' || a === '-p') port = args[++i];
     else if (a.startsWith('--port=')) port = a.slice(7);
     else if (a === '--title' || a === '-t') title = args[++i];
     else if (a.startsWith('--title=')) title = a.slice(8);
+    else if (a === '--family-only' || a === '--no-solo') familyOnly = true;
     else if (/^\d+$/.test(a)) port = a;
     else if (!a.startsWith('-')) title = title === undefined ? a : `${title} ${a}`;
   }
   port ??= process.env.PORT;
   title ??= process.env.TITLE;
-  return { port: checkPort(port), title: String(title ?? '').trim().slice(0, 60) };
+  return { port: checkPort(port), title: String(title ?? '').trim().slice(0, 60), familyOnly };
 }
 
 function checkPort(value) {
@@ -58,7 +62,7 @@ function checkPort(value) {
   return port;
 }
 
-const { port: PORT, title: TITLE } = parseArgs(process.argv.slice(2));
+const { port: PORT, title: TITLE, familyOnly: FAMILY_ONLY } = parseArgs(process.argv.slice(2));
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
 // URL prefix -> directory on disk. Nothing outside these is served.
@@ -75,7 +79,7 @@ const server = http.createServer((req, res) => {
   try { url = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); res.end(); return; }
   if (url === '/config.json') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
-    res.end(JSON.stringify({ title: TITLE }));
+    res.end(JSON.stringify({ title: TITLE, familyOnly: FAMILY_ONLY }));
     return;
   }
   for (const [prefix, dir] of MOUNTS) {
@@ -195,7 +199,9 @@ server.on('error', (err) => {
 server.listen(PORT, () => {
   const [first, ...rest] = shareAddresses();
   console.log('\n  Xmas Shootup is running!\n');
-  if (TITLE) console.log(`  Title:            ${TITLE}\n`);
+  if (TITLE) console.log(`  Title:            ${TITLE}`);
+  if (FAMILY_ONLY) console.log('  Solo play:        off (players can only join the family game)');
+  if (TITLE || FAMILY_ONLY) console.log('');
   console.log(`  On this Mac:      http://localhost:${PORT}`);
   console.log(`  Everyone else:    ${first}`);
   for (const a of rest) console.log(`                    ${a}`);

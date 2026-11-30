@@ -33,9 +33,17 @@ for (const id of ['solo-diff', 'lobby-diff']) {
 }
 const playerName = () => $('name').value.trim() || 'Player';
 
+// The host can turn solo play off (npm start -- --family-only). The host's
+// own page keeps it, once the server has accepted the host link.
+let familyOnly = false;
+let hostConfirmed = false;
+const updateSolo = () => { $('solo-card').hidden = familyOnly && !hostConfirmed; };
+
 // Optional title the host chose (npm start -- --title "..."). Only the
 // host's server has one; solo games opened from it show it too.
-fetch('/config.json').then((r) => (r.ok ? r.json() : {})).then(({ title }) => {
+fetch('/config.json').then((r) => (r.ok ? r.json() : {})).then(({ title, familyOnly: fo }) => {
+  familyOnly = !!fo;
+  updateSolo();
   if (!title) return;
   for (const el of document.querySelectorAll('.event-title')) {
     const span = document.createElement('span');
@@ -45,11 +53,11 @@ fetch('/config.json').then((r) => (r.ok ? r.json() : {})).then(({ title }) => {
   }
   document.title = `${title} · Xmas Shootup`;
   world.setSignText(title);
-}).catch(() => {});
+}).catch(updateSolo);
 
 // The host's page (the link `npm start` prints) also gets the host controls.
 const hostKey = new URLSearchParams(location.search).get('host');
-if (hostKey) initHost(hostKey, $('host-panel'));
+if (hostKey) initHost(hostKey, $('host-panel'), () => { hostConfirmed = true; updateSolo(); });
 
 // ---------- world and state ----------
 const world = new World($('game'));

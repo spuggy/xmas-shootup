@@ -16,6 +16,9 @@ can also play solo against bots.
    `npm start -- --title "Spence Family Christmas 2026"` (works with a port too:
    `npm start -- 8080 --title "..."`). With `start.command`, set it in Terminal
    with `./start.command --title "..."`.
+   To stop people wandering off into solo games, add `--family-only`: everyone
+   except your host page then only gets **Join family game**, e.g.
+   `npm start -- --family-only --title "Spenno Xmas Death Match"`.
 4. The window also shows a **Host controls** link (`http://localhost:2512/?host=…`).
    Open it on the host Mac to see who has joined and secretly give anyone extra
    lives (**+**, **10**, or **Invincible** = 99 lives; **−** only goes back
@@ -111,6 +114,7 @@ npm install
 npm start              # http://localhost:2512 (25/12!)
 npm start -- 8080      # use a different port
 npm start -- --title "Spence Family Christmas"   # optional title on screen
+npm start -- --family-only                       # players can't pick solo
 PORT=8080 npm start    # same thing, via an environment variable
 npm test               # game-logic tests
 ```

@@ -68,8 +68,7 @@ input:not([type=range]), select {
 input:not([type=range]) { font-size: 18px; color: var(--text); }
 select option { color: #000; }
 
-.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-@media (max-width: 560px) { .cards { grid-template-columns: 1fr; } }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
 .card { border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; }
 .card .primary { margin-top: auto; }
 
