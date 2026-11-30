@@ -175,11 +175,11 @@ td.num, th.num { text-align: right; }
 .sb-emblem { background: rgba(0, 0, 0, 0.25); }
 .sb-emblem canvas { height: calc(var(--sb-h) * 0.75); }
 
-/* First-person handgun, sitting on the status bar */
-#gun {
-  position: absolute; left: 50%; bottom: calc(var(--sb-h) - 4px);
-  height: min(40vh, 420px); aspect-ratio: 1; transform: translateX(-50%);
-  image-rendering: pixelated;
+/* First-person handgun: its own full-resolution 3D canvas over the game
+   view, ending at the top of the status bar. */
+#game #gun {
+  position: fixed; left: 0; right: 0; top: 0; bottom: var(--sb-h);
+  width: 100%; height: calc(100% - var(--sb-h)); pointer-events: none;
 }
 
 #scoreboard { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, 92%); }

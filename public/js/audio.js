@@ -48,10 +48,56 @@ function noise(dur, vol, freq) {
   src.start(t);
 }
 
-/** Blaster shot; volume 0..1 (quieter for distant players). */
-export function playShot(volume = 1) {
-  tone('sawtooth', 1100, 140, 0.13, 0.25 * volume);
-  noise(0.08, 0.3 * volume, 2000);
+let noiseBuf = null;
+
+/** One shared second of white noise, reused by every shot. */
+function noiseBuffer() {
+  if (!noiseBuf) {
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuf;
+}
+
+/** A burst of filtered noise with a fast attack and exponential decay. */
+function burst(t, type, freq, dur, vol, q = 0.7) {
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer();
+  const f = ctx.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(master);
+  src.start(t, Math.random() * 0.5, dur + 0.05);
+}
+
+/**
+ * Handgun shot: a sharp crack, a punchy low thump and a short echo.
+ * volume 0..1; far 0..1 muffles distant shots (less crack, more boom).
+ */
+export function playShot(volume = 1, far = 0) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const v = Math.max(0.0002, volume);
+  burst(t, 'highpass', 1800, 0.045, 0.9 * v * (1 - far * 0.8)); // crack
+  burst(t, 'lowpass', 2600 - far * 1800, 0.16, 0.8 * v); // body
+  burst(t + 0.01, 'lowpass', 500, 0.45, 0.22 * v); // room echo
+  const o = ctx.createOscillator(); // thump
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(160, t);
+  o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.9 * v, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + 0.18);
 }
 
 export function playHitMarker(head) {

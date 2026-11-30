@@ -6,7 +6,7 @@
   <title>Xmas Shootup</title>
   <link rel="stylesheet" href="/style.css">
   <script type="importmap">
-    { "imports": { "three": "/vendor/three.module.js" } }
+    { "imports": { "three": "/vendor/three.module.js", "three/addons/": "/addons/" } }
   </script>
 </head>
 <body>
@@ -17,7 +17,6 @@
     <div id="crosshair"><div id="hitmarker"></div></div>
     <div id="feed"></div>
     <div id="center"></div>
-    <canvas id="gun" hidden></canvas>
     <!-- Retro status bar: big pixel numbers along the bottom of the screen. -->
     <div id="statusbar">
       <div class="sb-cell"><canvas id="sb-health"></canvas><span>HEALTH</span></div>

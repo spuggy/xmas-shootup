@@ -450,9 +450,9 @@ export class World {
     return v;
   }
 
-  /** Where my shots appear to leave from: just below the centre of the view. */
+  /** Where my shots appear to leave from: roughly the handgun's barrel (see gun.js). */
   myMuzzle() {
-    return this.camera.localToWorld(new THREE.Vector3(0, -0.22, -0.7));
+    return this.camera.localToWorld(new THREE.Vector3(0.13, -0.06, -0.75));
   }
 
   // ---------- effects ----------

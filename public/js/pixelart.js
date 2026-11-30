@@ -159,64 +159,6 @@ export function moonTexture() {
 }
 
 // ---------------------------------------------------------------------------
-// First-person handgun: a candy-striped pistol held in a gloved hand coming
-// out of a red, fur-trimmed sleeve. 64x64 pixels, two frames.
-
-export function drawGun(g, firing) {
-  g.clearRect(0, 0, 64, 64);
-  const k = firing ? 3 : 0; // recoil pushes everything down a little
-
-  // Sleeve and fur cuff
-  px(g, 19, 54 + k, '#b3161f', 26, 10);
-  px(g, 19, 54 + k, '#8a0f17', 3, 10);
-  px(g, 41, 54 + k, '#d42a33', 3, 10);
-  px(g, 17, 47 + k, '#f2f2f2', 30, 8);
-  px(g, 17, 54 + k, '#cfd5dc', 30, 1);
-  for (let x = 17; x < 47; x += 3) px(g, x + (x % 2), 46 + k, '#f2f2f2', 2, 1); // fluffy edge
-  for (let x = 18; x < 46; x += 4) px(g, x, 50 + k, '#dde2e8');
-
-  // Thumb and gloved hand around the grip
-  px(g, 20, 30 + k, '#5b3520', 5, 9);
-  px(g, 20, 30 + k, '#7a4a2e', 5, 1);
-  px(g, 22, 33 + k, '#5b3520', 21, 14);
-  px(g, 22, 35 + k, '#7a4a2e', 21, 1);
-  for (const x of [26, 30, 34, 38]) px(g, x, 36 + k, '#3e2414', 1, 9);
-  px(g, 22, 46 + k, '#3e2414', 21, 1);
-
-  // Slide, seen from behind
-  px(g, 26, 12 + k, '#3a3f47', 13, 22);
-  for (let y = 12; y < 34; y++) {
-    for (let x = 26; x < 39; x++) if ((x + y) % 6 === 0) px(g, x, y + k, '#b71c1c'); // candy stripes
-  }
-  px(g, 26, 12 + k, '#262a30', 1, 22);
-  px(g, 38, 12 + k, '#5a616b', 1, 22);
-  px(g, 26, 12 + k, '#6b737e', 13, 1);
-  for (const y of [25, 27, 29]) px(g, 28, y + k, '#22262b', 9, 1); // serrations
-  px(g, 30, 30 + k, '#1c1f24', 5, 4); // hammer
-
-  // Sights
-  px(g, 26, 9 + k, '#2a2e34', 3, 3);
-  px(g, 36, 9 + k, '#2a2e34', 3, 3);
-  px(g, 31, 6 + k, '#4d545e', 3, 6);
-  px(g, 32, 7 + k, '#ffffff');
-
-  if (firing) {
-    // Muzzle flash: a chunky star above the front sight
-    const cx = 32;
-    const cy = 5;
-    for (let y = -10; y <= 10; y++) {
-      for (let x = -10; x <= 10; x++) {
-        const m = Math.abs(x) + Math.abs(y);
-        const ray = (Math.abs(x) <= 1 && Math.abs(y) <= 10) || (Math.abs(y) <= 1 && Math.abs(x) <= 10);
-        if (cy + y < 0 || (m > 7 && !ray)) continue;
-        const col = m <= 2 ? '#ffffff' : m <= 5 ? '#ffe066' : '#ff9a1f';
-        px(g, cx + x, cy + y, col);
-      }
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Chunky 3x5 pixel digits for the status bar.
 
 const GLYPHS = {

@@ -33,7 +33,7 @@ const playerName = () => $('name').value.trim() || 'Player';
 
 // ---------- world and state ----------
 const world = new World($('game'));
-const gun = new Gun($('gun'));
+const gun = new Gun($('game'));
 $('retro').checked = load('xs-retro', '1') === '1';
 world.setRetro($('retro').checked);
 $('retro').addEventListener('change', () => {
@@ -218,7 +218,7 @@ function onMessage(s, events) {
         if (e.id !== myId) {
           world.addTracer(world.avatarMuzzle(e.id, e.from), e.to, colorOf(e.id));
           const d = Math.hypot(e.from[0] - world.camera.position.x, e.from[2] - world.camera.position.z);
-          sfx.playShot(Math.max(0.08, 1 - d / 45));
+          sfx.playShot(Math.max(0.12, 1 - d / 50), Math.min(1, d / 35));
         }
         break;
       case 'hit':

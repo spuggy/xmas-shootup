@@ -17,6 +17,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const MOUNTS = [
   ['/shared/', path.join(ROOT, 'shared')],
   ['/vendor/', path.join(ROOT, 'node_modules', 'three', 'build')],
+  ['/addons/', path.join(ROOT, 'node_modules', 'three', 'examples', 'jsm')],
   ['/', path.join(ROOT, 'public')],
 ];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
