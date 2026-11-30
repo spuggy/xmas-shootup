@@ -23,6 +23,10 @@ $('sens').value = load('xs-sens', '0.0022');
 $('sens').addEventListener('input', () => save('xs-sens', $('sens').value));
 $('turn').value = load('xs-turn', '2.4');
 $('turn').addEventListener('input', () => save('xs-turn', $('turn').value));
+for (const id of ['solo-diff', 'lobby-diff']) {
+  $(id).value = load('xs-skill', 'easy');
+  $(id).addEventListener('change', () => save('xs-skill', $(id).value));
+}
 const playerName = () => $('name').value.trim() || 'Player';
 
 // ---------- world and state ----------

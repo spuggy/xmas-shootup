@@ -39,8 +39,13 @@ export const PLAYER_COLORS = [
 
 export const BOT_NAMES = ['Comet', 'Blitzen', 'Vixen', 'Dasher', 'Cupid', 'Prancer', 'Donner', 'Dancer'];
 
+// Bot skill levels, weakest first. reaction: seconds before a bot opens fire
+// on someone it has just spotted; aimError: max radians off per shot;
+// turnRate: radians/s; fireDelay: multiple of FIRE_INTERVAL between shots;
+// moveScale: fraction of full running speed.
 export const BOT_DIFFICULTY = {
-  easy: { reaction: 0.7, aimError: 0.09, turnRate: 3.5, fireChance: 0.55 },
-  normal: { reaction: 0.4, aimError: 0.05, turnRate: 6, fireChance: 0.8 },
-  hard: { reaction: 0.22, aimError: 0.028, turnRate: 10, fireChance: 1 },
+  beginner: { reaction: 1.2, aimError: 0.15, turnRate: 2, fireDelay: 4, moveScale: 0.55 },
+  easy: { reaction: 0.8, aimError: 0.1, turnRate: 3.2, fireDelay: 2.2, moveScale: 0.8 },
+  normal: { reaction: 0.45, aimError: 0.055, turnRate: 6, fireDelay: 1.3, moveScale: 1 },
+  hard: { reaction: 0.22, aimError: 0.028, turnRate: 10, fireDelay: 1, moveScale: 1 },
 };

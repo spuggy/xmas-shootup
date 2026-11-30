@@ -5,7 +5,7 @@
 
 import { BOXES, ARENA_HALF } from './arena.js';
 import { hasLineOfSight, eyePosition } from './physics.js';
-import { BOT_DIFFICULTY, PLAYER_RADIUS } from './constants.js';
+import { BOT_DIFFICULTY, PLAYER_RADIUS, FIRE_INTERVAL } from './constants.js';
 
 const N = ARENA_HALF * 2; // grid cells per side (1 m cells)
 const NAV_MARGIN = PLAYER_RADIUS + 0.2;
@@ -134,6 +134,7 @@ export function createBotBrain(difficulty = 'normal') {
     strafe: Math.random() < 0.5 ? 1 : -1,
     strafeTimer: 0,
     stuckTimer: 0,
+    nextShot: 0,
     lastPos: null,
   };
 }
@@ -187,7 +188,11 @@ export function updateBot(game, p, dt) {
     pitch = turnToward(pitch, wantPitch, skill.turnRate * dt);
     brain.reaction -= dt;
     const aimed = Math.abs(wrapAngle(wantYaw - yaw)) < 0.1 && Math.abs(wantPitch - pitch) < 0.12;
-    if (brain.reaction <= 0 && aimed && Math.random() < skill.fireChance) fire = true;
+    if (brain.reaction <= 0 && aimed && game.time >= brain.nextShot) {
+      fire = true;
+      // Weaker bots pause between shots (with some randomness).
+      brain.nextShot = game.time + FIRE_INTERVAL * skill.fireDelay * (0.8 + Math.random() * 0.4);
+    }
 
     // Keep a comfortable distance and dodge sideways.
     input.forward = horiz > 14 ? 1 : horiz < 6 ? -1 : 0;
@@ -240,6 +245,8 @@ export function updateBot(game, p, dt) {
     }
   }
   brain.lastPos = [body.x, body.z];
+  input.forward *= skill.moveScale;
+  input.strafe *= skill.moveScale;
 
   // Bots are deliberately imperfect: add aim error to every shot.
   const err = skill.aimError;
