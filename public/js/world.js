@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { BOXES, ARENA_HALF } from '/shared/arena.js';
-import { EYE_HEIGHT, PLAYER_HEIGHT } from '/shared/constants.js';
+import { EYE_HEIGHT, PLAYER_HEIGHT, MAX_HEALTH } from '/shared/constants.js';
 
 const KIND_COLORS = {
   floor: 0x8c9a86,
@@ -51,38 +51,62 @@ function crateTexture() {
 }
 
 /**
- * Name tag that stays the same size on screen at any distance
- * (sizeAttenuation off). Still hidden behind walls, so it can't be used to
- * see where people are hiding.
+ * Name tag with a health bar underneath. It stays the same size on screen at
+ * any distance (sizeAttenuation off) but is still hidden behind walls, so it
+ * can't be used to see where people are hiding. Call draw(hp) when health
+ * changes.
  */
-function nameSprite(name, color) {
+function nameTag(name, color) {
   const c = document.createElement('canvas');
   c.width = 512;
-  c.height = 128;
+  c.height = 176;
   const g = c.getContext('2d');
-  g.font = 'bold 64px system-ui, -apple-system, sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  const w = Math.min(500, g.measureText(name).width + 48);
-  // Dark pill outlined in the player's colour; white text reads on any colour.
-  g.fillStyle = 'rgba(10, 14, 20, 0.7)';
-  g.strokeStyle = color;
-  g.lineWidth = 10;
-  g.beginPath();
-  if (g.roundRect) g.roundRect(256 - w / 2, 14, w, 100, 50);
-  else g.rect(256 - w / 2, 14, w, 100);
-  g.fill();
-  g.stroke();
-  g.fillStyle = '#ffffff';
-  g.fillText(name, 256, 66, 440);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
     map: tex, depthTest: true, transparent: true, sizeAttenuation: false,
   }));
-  s.scale.set(0.3, 0.075, 1); // about 5% of the screen height
-  s.renderOrder = 10;
-  return s;
+  sprite.scale.set(0.3, 0.3 * (176 / 512), 1); // about 7% of the screen height
+  sprite.center.set(0.5, 0); // anchor the bottom edge just above the head
+  sprite.renderOrder = 10;
+
+  const pill = (x, y, w, h, r) => {
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, w, h, r);
+    else g.rect(x, y, w, h);
+  };
+
+  function draw(hp) {
+    g.clearRect(0, 0, 512, 176);
+    g.font = 'bold 64px system-ui, -apple-system, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const w = Math.min(500, g.measureText(name).width + 48);
+    // Dark pill outlined in the player's colour; white text reads on any colour.
+    g.fillStyle = 'rgba(10, 14, 20, 0.7)';
+    g.strokeStyle = color;
+    g.lineWidth = 10;
+    pill(256 - w / 2, 8, w, 100, 50);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#ffffff';
+    g.fillText(name, 256, 60, 440);
+
+    // Health bar: same colours as your own health bar in the HUD.
+    const frac = Math.max(0, Math.min(1, hp / MAX_HEALTH));
+    g.fillStyle = 'rgba(10, 14, 20, 0.75)';
+    pill(106, 124, 300, 40, 12);
+    g.fill();
+    g.fillStyle = frac > 0.5 ? '#4ad66d' : frac > 0.25 ? '#ffb52e' : '#ff5a4a';
+    if (frac > 0) {
+      pill(112, 130, 288 * frac, 28, 8);
+      g.fill();
+    }
+    tex.needsUpdate = true;
+  }
+
+  draw(MAX_HEALTH);
+  return { sprite, draw };
 }
 
 function blasterModel(color) {
@@ -241,11 +265,11 @@ export class World {
       new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.25, depthWrite: false }),
     );
     shield.position.y = PLAYER_HEIGHT / 2;
-    const label = nameSprite(p.name, p.color);
-    label.position.y = PLAYER_HEIGHT + 0.35;
-    g.add(legL, legR, torso, head, arm, shield, label);
+    const tag = nameTag(p.name, p.color);
+    tag.sprite.position.y = PLAYER_HEIGHT + 0.15;
+    g.add(legL, legR, torso, head, arm, shield, tag.sprite);
     this.scene.add(g);
-    return { group: g, head, arm, legL, legR, shield, walk: 0, pos: new THREE.Vector3(p.x, p.y, p.z), yaw: p.yaw, init: false };
+    return { group: g, head, arm, legL, legR, shield, tag, hp: MAX_HEALTH, walk: 0, pos: new THREE.Vector3(p.x, p.y, p.z), yaw: p.yaw, init: false };
   }
 
   /** Sync avatars with a snapshot. `hideId` is the local player (first person). */
@@ -275,6 +299,7 @@ export class World {
       a.legL.rotation.x = swing;
       a.legR.rotation.x = -swing;
       a.shield.visible = p.shielded;
+      if (a.hp !== p.hp) { a.hp = p.hp; a.tag.draw(p.hp); }
     }
     for (const [id, a] of this.avatars) {
       if (!seen.has(id)) { this.scene.remove(a.group); this.avatars.delete(id); }
