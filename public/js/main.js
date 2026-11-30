@@ -3,10 +3,12 @@
 import { World } from './world.js';
 import { LocalTransport, NetTransport } from './transports.js';
 import * as sfx from './audio.js';
+import { Gun } from './gun.js';
+import { drawPixelText, drawWreath } from './pixelart.js';
 import {
   createBody, moveBody, viewDirection, eyePosition, raycastWorld, rayAabb, playerHitBox, hasLineOfSight,
 } from '/shared/physics.js';
-import { FIRE_INTERVAL, MAX_HEALTH, LIVES, WEAPON_RANGE } from '/shared/constants.js';
+import { FIRE_INTERVAL, WEAPON_RANGE } from '/shared/constants.js';
 
 const $ = (id) => document.getElementById(id);
 const TEST_MODE = new URLSearchParams(location.search).has('test'); // automated tests: always active
@@ -31,6 +33,13 @@ const playerName = () => $('name').value.trim() || 'Player';
 
 // ---------- world and state ----------
 const world = new World($('game'));
+const gun = new Gun($('gun'));
+$('retro').checked = load('xs-retro', '1') === '1';
+world.setRetro($('retro').checked);
+$('retro').addEventListener('change', () => {
+  save('xs-retro', $('retro').checked ? '1' : '0');
+  world.setRetro($('retro').checked);
+});
 let transport = null;
 let mode = null; // 'solo' | 'multi'
 let soloOpts = null;
@@ -142,7 +151,6 @@ function setTransport(t, m) {
   snap = null;
   me.body = null;
   transport.onMessage = onMessage;
-  world.setViewmodelColor('#ffffff');
   $('feed').replaceChildren();
 }
 
@@ -194,7 +202,6 @@ function flash(text, seconds = 1.5) {
 function onMessage(s, events) {
   snap = s;
   myInfo = s.players.find((p) => p.id === transport.myId) || null;
-  if (myInfo) world.setViewmodelColor(myInfo.color);
   const myId = transport.myId;
 
   for (const e of events) {
@@ -294,12 +301,20 @@ function tryFire() {
     const hb = playerHitBox(p);
     t = Math.min(t, rayAabb(o, d, hb.min, hb.max));
   }
-  world.kick();
+  gun.kick();
   world.addTracer(world.myMuzzle(), o.map((v, i) => v + d[i] * t), myInfo.color);
   sfx.playShot(1);
 }
 
 // ---------- HUD ----------
+function setStatus(id, text, color) {
+  const c = $(id);
+  const key = text + color;
+  if (c.dataset.k === key) return;
+  c.dataset.k = key;
+  drawPixelText(c, text, color);
+}
+
 let lastUiKey = '';
 
 function renderTable(table, rows) {
@@ -395,25 +410,18 @@ function updateUi(dt) {
     renderTable(t, standings());
   }
 
-  // Health and lives
+  // Status bar (only redrawn when a number changes)
   const hp = myInfo?.alive ? myInfo.hp : 0;
-  $('hp-fill').style.transform = `scaleX(${hp / MAX_HEALTH})`;
-  $('hp-fill').style.background = hp > 50 ? 'var(--good)' : hp > 25 ? 'var(--accent)' : 'var(--danger)';
-  $('hp-text').textContent = String(hp);
-  const lives = myInfo?.lives ?? 0;
-  const hearts = [];
-  for (let i = 0; i < LIVES; i++) {
-    const s = document.createElement('span');
-    s.textContent = '♥';
-    if (i >= lives) s.className = 'lost';
-    hearts.push(s);
-  }
-  if ($('lives').dataset.n !== String(lives)) { $('lives').dataset.n = lives; $('lives').replaceChildren(...hearts); }
-  show('status', meIn);
-  show('crosshair', !!myInfo?.alive);
-
   const left = snap.players.filter((p) => p.inRound && p.lives > 0).length;
-  $('alive').textContent = `${left} left`;
+  const hpColor = hp > 50 ? '#ff4a3d' : hp > 25 ? '#ffb52e' : '#ff2020';
+  setStatus('sb-health', `${hp}%`, hpColor);
+  setStatus('sb-lives', String(myInfo?.lives ?? 0), '#ff4a3d');
+  setStatus('sb-kills', String(myInfo?.kills ?? 0), '#ff4a3d');
+  setStatus('sb-left', String(left), '#ff4a3d');
+  const emblem = $('sb-emblem');
+  if (myInfo && emblem.dataset.c !== myInfo.color) { emblem.dataset.c = myInfo.color; drawWreath(emblem, myInfo.color); }
+  show('statusbar', meIn);
+  show('crosshair', !!myInfo?.alive);
 
   // Centre message: countdown, then flashes, then death/spectator info.
   const center = $('center');
@@ -446,6 +454,7 @@ function updateUi(dt) {
 
 // ---------- frame loop ----------
 let last = performance.now();
+let lastMoving = false;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -459,11 +468,12 @@ function frame(now) {
       // Keyboard players can't look up/down, so level the view back out.
       if (keyboardAiming()) me.pitch *= Math.exp(-dt * 4);
       const input = isActive() && snap?.state === 'playing' ? moveInput() : { forward: 0, strafe: 0, jump: false };
-      moving = (input.forward || input.strafe) && me.body.onGround;
+      moving = !!(input.forward || input.strafe) && me.body.onGround;
       moveBody(me.body, input, me.yaw, dt);
       transport.sendState({ x: me.body.x, y: me.body.y, z: me.body.z, yaw: me.yaw, pitch: me.pitch, seq: me.seq });
       tryFire();
     }
+    lastMoving = moving;
     transport.update(dt);
 
     if (snap) world.syncPlayers(snap.players, transport.myId, dt);
@@ -475,6 +485,7 @@ function frame(now) {
     world.setOverview(clock);
   }
 
+  gun.update(dt, !!(transport && myInfo?.alive && me.body), lastMoving);
   world.updateEffects(dt);
   updateUi(dt);
   world.render();

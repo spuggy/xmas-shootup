@@ -1,53 +1,36 @@
-// Everything Three.js: the arena, player avatars, the first-person blaster
-// and short-lived effects (tracers, sparks, muzzle flash).
+// Everything Three.js: the festive arena, player avatars, falling snow,
+// fairy lights and short-lived effects (tracers, sparks).
+// The first-person handgun is a 2D pixel-art overlay (see gun.js).
 
 import * as THREE from 'three';
 import { BOXES, ARENA_HALF } from '/shared/arena.js';
 import { EYE_HEIGHT, PLAYER_HEIGHT, MAX_HEALTH } from '/shared/constants.js';
+import {
+  snowTexture, brickTexture, woodTexture, hedgeTexture, candyTexture, presentTexture, skyTexture, moonTexture,
+} from './pixelart.js';
 
-const KIND_COLORS = {
-  floor: 0x8c9a86,
-  wall: 0x5d6b7a,
-  platform: 0xb08b5a,
-  stairs: 0xc29a66,
-  cover: 0x7d8a99,
-  pillar: 0x6c5f8a,
-  crate: 0xb5793a,
-};
+const RETRO_HEIGHT = 480; // internal render height in "chunky pixels" mode
+const TILE = 2; // metres per texture repeat on walls and floors
+const LIGHT_COLORS = [0xff3b3b, 0x3bff6e, 0x3b8bff, 0xffd23b];
+const PRESENTS = [
+  ['#c62828', '#ffd54f'], ['#2e7d32', '#e53935'], ['#1565c0', '#f5f5f5'],
+  ['#f9a825', '#c62828'], ['#6a1b9a', '#ffd54f'], ['#00838f', '#f5f5f5'],
+];
 
-function gridTexture(base, line, size = 64, cells = 4) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  g.fillStyle = base;
-  g.fillRect(0, 0, size, size);
-  g.strokeStyle = line;
-  g.lineWidth = 2;
-  for (let i = 0; i <= cells; i++) {
-    const p = (i * size) / cells;
-    g.beginPath(); g.moveTo(p, 0); g.lineTo(p, size); g.stroke();
-    g.beginPath(); g.moveTo(0, p); g.lineTo(size, p); g.stroke();
+/**
+ * Scale a BoxGeometry's UVs so textures tile at a fixed world size instead of
+ * stretching across each face.
+ */
+function worldUVs(geo, sx, sy, sz) {
+  const uv = geo.attributes.uv;
+  const dims = [[sz, sy], [sz, sy], [sx, sz], [sx, sz], [sx, sy], [sx, sy]]; // +x -x +y -y +z -z
+  for (let f = 0; f < 6; f++) {
+    for (let v = 0; v < 4; v++) {
+      const i = f * 4 + v;
+      uv.setXY(i, uv.getX(i) * dims[f][0] / TILE, uv.getY(i) * dims[f][1] / TILE);
+    }
   }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = THREE.NearestFilter;
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function crateTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  g.fillStyle = '#b5793a';
-  g.fillRect(0, 0, 64, 64);
-  g.strokeStyle = '#7a4a1e';
-  g.lineWidth = 6;
-  g.strokeRect(3, 3, 58, 58);
-  g.beginPath(); g.moveTo(6, 6); g.lineTo(58, 58); g.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  return geo;
 }
 
 /**
@@ -64,7 +47,7 @@ function nameTag(name, color) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: tex, depthTest: true, transparent: true, sizeAttenuation: false,
+    map: tex, depthTest: true, transparent: true, sizeAttenuation: false, fog: false,
   }));
   sprite.scale.set(0.3, 0.3 * (176 / 512), 1); // about 7% of the screen height
   sprite.center.set(0.5, 0); // anchor the bottom edge just above the head
@@ -92,7 +75,7 @@ function nameTag(name, color) {
     g.fillStyle = '#ffffff';
     g.fillText(name, 256, 60, 440);
 
-    // Health bar: same colours as your own health bar in the HUD.
+    // Health bar: same colours as the status bar.
     const frac = Math.max(0, Math.min(1, hp / MAX_HEALTH));
     g.fillStyle = 'rgba(10, 14, 20, 0.75)';
     pill(106, 124, 300, 40, 12);
@@ -109,136 +92,284 @@ function nameTag(name, color) {
   return { sprite, draw };
 }
 
-function blasterModel(color) {
+/** Small pistol held by other players' avatars. */
+function pistolModel() {
   const g = new THREE.Group();
   const dark = new THREE.MeshLambertMaterial({ color: 0x2b2f36 });
-  const glow = new THREE.MeshBasicMaterial({ color });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.5), dark);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.35, 8), dark);
-  barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(0, 0.02, -0.4);
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.03, 0.36), glow);
-  strip.position.set(0, 0.06, -0.02);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.1), dark);
-  grip.position.set(0, -0.13, 0.12);
-  grip.rotation.x = -0.3;
-  g.add(body, barrel, strip, grip);
+  const slide = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.28), dark);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.07), dark);
+  grip.position.set(0, -0.1, 0.09);
+  grip.rotation.x = -0.25;
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.02, 0.28), new THREE.MeshBasicMaterial({ color: 0xd4202c }));
+  stripe.position.y = 0.03;
+  g.add(slide, grip, stripe);
+  return g;
+}
+
+function santaHat() {
+  const g = new THREE.Group();
+  const red = new THREE.MeshLambertMaterial({ color: 0xd4202c });
+  const white = new THREE.MeshLambertMaterial({ color: 0xf5f5f5 });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 8), red);
+  cone.position.set(0, 0.24, 0.04);
+  cone.rotation.x = 0.35; // floppy tip leans back
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.09, 10), white);
+  brim.position.y = 0.04;
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), white);
+  pom.position.set(0, 0.42, 0.18);
+  g.add(cone, brim, pom);
+  g.position.y = 0.18;
   return g;
 }
 
 export class World {
   constructor(container) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer = new THREE.WebGLRenderer({ antialias: false });
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
     this.canvas = this.renderer.domElement;
+    this.canvas.style.imageRendering = 'pixelated';
+    this.retro = true;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x9cc8e8);
-    this.scene.fog = new THREE.Fog(0x9cc8e8, 40, 110);
+    this.scene.background = new THREE.Color(0x15151f);
+    this.scene.fog = new THREE.Fog(0x232a45, 30, 95);
 
     this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    this.scene.add(new THREE.HemisphereLight(0xdfefff, 0x5a5040, 0.9));
-    const sun = new THREE.DirectionalLight(0xfff2dd, 1.6);
-    sun.position.set(18, 30, 10);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    const sc = sun.shadow.camera;
+    // Dusk: cool moonlight plus a bright-ish sky fill so it never gets gloomy.
+    this.scene.add(new THREE.HemisphereLight(0xb8c8ff, 0x5a4a5a, 1.35));
+    const moon = new THREE.DirectionalLight(0xdfe8ff, 1.3);
+    moon.position.set(-20, 30, -14);
+    moon.castShadow = true;
+    moon.shadow.mapSize.set(1024, 1024);
+    const sc = moon.shadow.camera;
     sc.left = sc.bottom = -ARENA_HALF - 2;
     sc.right = sc.top = ARENA_HALF + 2;
     sc.near = 1;
-    sc.far = 80;
-    this.scene.add(sun);
+    sc.far = 90;
+    this.scene.add(moon);
 
+    this._buildSky();
     this._buildArena();
+    this._buildLights();
+    this._buildSnow();
 
     this.avatars = new Map();
     this.effects = [];
-
-    // First-person blaster lives in its own little scene, drawn after the
-    // world with a cleared depth buffer so it never clips into walls.
-    this.renderer.autoClear = false;
-    this.viewScene = new THREE.Scene();
-    this.viewScene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 1.2));
-    const key = new THREE.DirectionalLight(0xffffff, 1);
-    key.position.set(1, 2, 1);
-    this.viewScene.add(key);
-    this.viewCamera = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
-    this.viewScene.add(this.viewCamera);
-    this.viewmodel = blasterModel(0xffffff);
-    this.viewmodel.scale.setScalar(0.7);
-    this.viewCamera.add(this.viewmodel);
-    this.muzzle = new THREE.Object3D();
-    this.muzzle.position.set(0, 0.02, -0.6);
-    this.viewmodel.add(this.muzzle);
-    this.flash = new THREE.Mesh(
-      new THREE.SphereGeometry(0.07, 8, 6),
-      new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 0.9 }),
-    );
-    this.flash.position.copy(this.muzzle.position);
-    this.flash.visible = false;
-    this.viewmodel.add(this.flash);
-    this.recoil = 0;
     this.bob = 0;
-    this.flashTime = 0;
+    this.time = 0;
 
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
 
+  // ---------- scenery ----------
+
+  _buildSky() {
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(150, 24, 12),
+      new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false, depthWrite: false }),
+    );
+    this.scene.add(sky);
+    const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: moonTexture(), fog: false, depthWrite: false }));
+    moon.position.set(-80, 70, -60);
+    moon.scale.set(16, 16, 1);
+    this.scene.add(moon);
+  }
+
   _buildArena() {
-    const floorTex = gridTexture('#8c9a86', '#7b8a75');
-    floorTex.repeat.set(ARENA_HALF, ARENA_HALF);
-    const wallTex = gridTexture('#5d6b7a', '#52606e', 64, 2);
-    const crate = crateTexture();
-    const edgeMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 });
+    const mat = (map) => new THREE.MeshLambertMaterial({ map });
+    const snow = mat(snowTexture());
+    const kinds = {
+      wall: mat(brickTexture()),
+      platform: mat(woodTexture()),
+      stairs: mat(woodTexture()),
+      cover: mat(hedgeTexture()),
+      pillar: mat(candyTexture()),
+    };
+    const presents = PRESENTS.map(([paper, ribbon], i) => mat(presentTexture(paper, ribbon, 10 + i)));
+    let presentIndex = 0;
 
     for (const b of BOXES) {
       const sx = b.max[0] - b.min[0];
       const sy = b.max[1] - b.min[1];
       const sz = b.max[2] - b.min[2];
-      const geo = new THREE.BoxGeometry(sx, sy, sz);
-      let mat;
-      if (b.kind === 'floor') mat = new THREE.MeshLambertMaterial({ map: floorTex });
-      else if (b.kind === 'wall') {
-        const t = wallTex.clone();
-        t.needsUpdate = true;
-        t.repeat.set(Math.max(sx, sz) / 2, sy / 2);
-        mat = new THREE.MeshLambertMaterial({ map: t });
-      } else if (b.kind === 'crate') mat = new THREE.MeshLambertMaterial({ map: crate });
-      else mat = new THREE.MeshLambertMaterial({ color: KIND_COLORS[b.kind] ?? 0x888888 });
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
+      const cx = (b.min[0] + b.max[0]) / 2;
+      const cy = (b.min[1] + b.max[1]) / 2;
+      const cz = (b.min[2] + b.max[2]) / 2;
+
+      if (b.kind === 'tree') { this._addTree(cx, b.min[1], cz); continue; }
+      if (b.kind === 'snowman') { this._addSnowman(cx, b.min[1], cz); continue; }
+
+      let geo = new THREE.BoxGeometry(sx, sy, sz);
+      let material;
+      if (b.kind === 'crate') {
+        material = presents[presentIndex++ % presents.length]; // one picture per face
+      } else {
+        worldUVs(geo, sx, sy, sz);
+        const side = kinds[b.kind] || snow;
+        // Snow settles on top of everything except the floor (already snow) and pillars.
+        const top = b.kind === 'pillar' ? side : snow;
+        material = b.kind === 'floor' ? snow : [side, side, top, side, side, side];
+      }
+      const m = new THREE.Mesh(geo, material);
+      m.position.set(cx, cy, cz);
       m.castShadow = b.kind !== 'floor' && b.kind !== 'wall';
       m.receiveShadow = true;
       this.scene.add(m);
-      if (b.kind !== 'floor') m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
+
+      if (b.kind === 'crate') {
+        // Bow on top of each present
+        const bow = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.05, 4, 8), new THREE.MeshLambertMaterial({ color: 0xffd54f }));
+        bow.position.set(cx, b.max[1] + 0.08, cz);
+        bow.rotation.y = Math.PI / 4;
+        this.scene.add(bow);
+      }
+      geo = null;
     }
+  }
+
+  _addTree(x, y, z) {
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 1, 6), new THREE.MeshLambertMaterial({ color: 0x5b3a1e }));
+    trunk.position.y = 0.5;
+    g.add(trunk);
+    const green = new THREE.MeshLambertMaterial({ color: 0x1f6b2e, flatShading: true });
+    const tiers = [[2.1, 2.2, 1.6], [1.7, 1.9, 2.9], [1.25, 1.6, 4.0], [0.8, 1.3, 5.0]];
+    const baubles = [0xd4202c, 0xffd23b, 0x3b8bff, 0xf5f5f5, 0xc23bff];
+    let n = 0;
+    for (const [r, h, ty] of tiers) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), green);
+      cone.position.y = ty;
+      cone.castShadow = true;
+      g.add(cone);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + ty;
+        const b = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 4), new THREE.MeshBasicMaterial({ color: baubles[n++ % baubles.length] }));
+        b.position.set(Math.sin(a) * r * 0.85, ty - h / 2 + 0.15, Math.cos(a) * r * 0.85);
+        g.add(b);
+      }
+    }
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.35), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
+    star.position.y = 5.9;
+    g.add(star);
+    this.star = star;
+    g.position.set(x, y, z);
+    this.scene.add(g);
+  }
+
+  _addSnowman(x, y, z) {
+    const g = new THREE.Group();
+    const white = new THREE.MeshLambertMaterial({ color: 0xf2f5fa, flatShading: true });
+    const black = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
+    for (const [r, h] of [[0.55, 0.5], [0.4, 1.15], [0.28, 1.6]]) {
+      const s = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), white);
+      s.position.y = h;
+      s.castShadow = true;
+      g.add(s);
+    }
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.25, 5), new THREE.MeshLambertMaterial({ color: 0xff7a1a }));
+    nose.rotation.x = Math.PI / 2;
+    nose.position.set(0, 1.6, 0.32);
+    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.3, 8), black);
+    hat.position.y = 1.95;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.04, 8), black);
+    rim.position.y = 1.82;
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.07, 4, 10), new THREE.MeshLambertMaterial({ color: 0xd4202c }));
+    scarf.rotation.x = Math.PI / 2;
+    scarf.position.y = 1.38;
+    g.add(nose, hat, rim, scarf);
+    g.position.set(x, y, z);
+    g.lookAt(0, y, 0); // face the middle
+    this.scene.add(g);
+  }
+
+  /** Strings of fairy lights along the top of the outer walls; they twinkle in turn. */
+  _buildLights() {
+    const H = ARENA_HALF;
+    const spots = [];
+    for (let t = -H + 0.6; t < H; t += 1.1) {
+      spots.push([t, -H + 0.1], [t, H - 0.1], [-H + 0.1, t], [H - 0.1, t]);
+    }
+    const geo = new THREE.SphereGeometry(0.11, 6, 4);
+    this.bulbs = LIGHT_COLORS.map((c) => {
+      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: c, fog: false }), spots.length);
+      mesh.count = 0;
+      this.scene.add(mesh);
+      return mesh;
+    });
+    const m = new THREE.Matrix4();
+    spots.forEach(([x, z], i) => {
+      // Gentle sag between nail points
+      const y = 5.75 - Math.abs(Math.sin((x + z) * 1.4)) * 0.18;
+      const bulb = this.bulbs[i % LIGHT_COLORS.length];
+      bulb.setMatrixAt(bulb.count++, m.makeTranslation(x, y, z));
+    });
+  }
+
+  _buildSnow() {
+    const N = 1400;
+    const pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      pos[i * 3] = (Math.random() * 2 - 1) * (ARENA_HALF + 4);
+      pos[i * 3 + 1] = Math.random() * 18;
+      pos[i * 3 + 2] = (Math.random() * 2 - 1) * (ARENA_HALF + 4);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.snow = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, transparent: true, opacity: 0.9 }));
+    this.scene.add(this.snow);
+  }
+
+  _animateScenery(dt) {
+    this.time += dt;
+    const pos = this.snow.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let y = pos.getY(i) - dt * (1.1 + (i % 5) * 0.15);
+      if (y < 0) y += 18;
+      pos.setY(i, y);
+      pos.setX(i, pos.getX(i) + Math.sin(this.time * 0.7 + i) * dt * 0.25);
+    }
+    pos.needsUpdate = true;
+
+    // Each colour of fairy light dims in turn.
+    const phase = Math.floor(this.time * 1.6) % LIGHT_COLORS.length;
+    this.bulbs.forEach((b, i) => {
+      b.material.color.set(LIGHT_COLORS[i]).multiplyScalar(i === phase ? 0.25 : 1);
+    });
+    if (this.star) this.star.rotation.y += dt;
+  }
+
+  // ---------- display ----------
+
+  /** Chunky pixels: render at low resolution and scale up without smoothing. */
+  setRetro(on) {
+    this.retro = on;
+    this.resize();
   }
 
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const ratio = this.retro ? Math.min(1, RETRO_HEIGHT / h) : Math.min(window.devicePixelRatio, 2);
+    this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
-    for (const c of [this.camera, this.viewCamera]) {
-      c.aspect = w / h;
-      c.updateProjectionMatrix();
-    }
+    this.canvas.style.imageRendering = this.retro ? 'pixelated' : 'auto';
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
   }
 
-  setViewmodelColor(color) {
-    this.viewmodel.children[2].material.color.set(color);
-  }
+  // ---------- players ----------
 
   _createAvatar(p) {
     const g = new THREE.Group();
     const mat = new THREE.MeshLambertMaterial({ color: p.color });
     const dark = new THREE.MeshLambertMaterial({ color: 0x33363d });
+    const skin = new THREE.MeshLambertMaterial({ color: 0xf0c8a0 });
     const shadowed = (m) => { m.castShadow = true; return m; };
 
     // Legs pivot at the hip, so shift the geometry down by half its height.
@@ -249,25 +380,29 @@ export class World {
     legR.position.set(0.14, 0.8, 0);
     const torso = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.6, 0.34), mat));
     torso.position.y = 1.1;
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.08, 0.36), dark);
+    belt.position.y = 0.88;
     const head = new THREE.Group();
     head.position.y = 1.55;
-    const skull = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), mat));
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.05), new THREE.MeshBasicMaterial({ color: 0x111111 }));
-    visor.position.set(0, 0.03, -0.18);
-    head.add(skull, visor);
+    const skull = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.34), skin));
+    const eyes = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+    eyes.position.set(0, 0.04, -0.175);
+    const beard = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.04), new THREE.MeshLambertMaterial({ color: 0xf5f5f5 }));
+    beard.position.set(0, -0.11, -0.18);
+    head.add(skull, eyes, beard, santaHat());
     const arm = new THREE.Group();
     arm.position.set(0.3, 1.3, -0.1);
-    const gun = blasterModel(p.color);
-    gun.position.set(0, -0.05, -0.25);
+    const gun = pistolModel();
+    gun.position.set(0, -0.05, -0.2);
     arm.add(gun);
     const shield = new THREE.Mesh(
-      new THREE.SphereGeometry(1.05, 16, 12),
+      new THREE.SphereGeometry(1.05, 12, 8),
       new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.25, depthWrite: false }),
     );
     shield.position.y = PLAYER_HEIGHT / 2;
     const tag = nameTag(p.name, p.color);
-    tag.sprite.position.y = PLAYER_HEIGHT + 0.15;
-    g.add(legL, legR, torso, head, arm, shield, tag.sprite);
+    tag.sprite.position.y = PLAYER_HEIGHT + 0.4;
+    g.add(legL, legR, torso, belt, head, arm, shield, tag.sprite);
     this.scene.add(g);
     return { group: g, head, arm, legL, legR, shield, tag, hp: MAX_HEALTH, walk: 0, pos: new THREE.Vector3(p.x, p.y, p.z), yaw: p.yaw, init: false };
   }
@@ -310,18 +445,17 @@ export class World {
   avatarMuzzle(id, fallback) {
     const a = this.avatars.get(id);
     if (!a || !a.group.visible) return new THREE.Vector3(...fallback);
-    const v = new THREE.Vector3(0, -0.05, -0.65);
+    const v = new THREE.Vector3(0, -0.02, -0.38);
     a.arm.localToWorld(v);
     return v;
   }
 
+  /** Where my shots appear to leave from: just below the centre of the view. */
   myMuzzle() {
-    // The view camera sits at the origin, so this is camera-space; map it
-    // into the world through the main camera.
-    const v = new THREE.Vector3();
-    this.muzzle.getWorldPosition(v);
-    return this.camera.localToWorld(v);
+    return this.camera.localToWorld(new THREE.Vector3(0, -0.22, -0.7));
   }
+
+  // ---------- effects ----------
 
   addTracer(from, to, color = 0xfff0a0) {
     const a = from.clone ? from : new THREE.Vector3(...from);
@@ -329,30 +463,26 @@ export class World {
     const len = a.distanceTo(b);
     if (len < 0.01) return;
     const m = new THREE.Mesh(
-      new THREE.BoxGeometry(0.035, 0.035, len),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 }),
+      new THREE.BoxGeometry(0.04, 0.04, len),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, fog: false }),
     );
     m.position.copy(a).add(b).multiplyScalar(0.5);
     m.lookAt(b);
     this.scene.add(m);
-    this.effects.push({ mesh: m, life: 0.12, max: 0.12 });
+    this.effects.push({ mesh: m, life: 0.1, max: 0.1 });
 
+    // Puff of snow where the shot lands
     const spark = new THREE.Mesh(
-      new THREE.SphereGeometry(0.09, 6, 4),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 }),
+      new THREE.IcosahedronGeometry(0.12, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 }),
     );
     spark.position.copy(b);
     this.scene.add(spark);
-    this.effects.push({ mesh: spark, life: 0.2, max: 0.2, grow: true });
-  }
-
-  /** Called when the local player fires. */
-  kick() {
-    this.recoil = 1;
-    this.flashTime = 0.05;
+    this.effects.push({ mesh: spark, life: 0.25, max: 0.25, grow: true });
   }
 
   updateEffects(dt) {
+    this._animateScenery(dt);
     this.effects = this.effects.filter((e) => {
       e.life -= dt;
       if (e.life <= 0) {
@@ -362,14 +492,12 @@ export class World {
         return false;
       }
       e.mesh.material.opacity = e.life / e.max;
-      if (e.grow) e.mesh.scale.setScalar(1 + (1 - e.life / e.max) * 2);
+      if (e.grow) e.mesh.scale.setScalar(1 + (1 - e.life / e.max) * 2.5);
       return true;
     });
-
-    this.recoil = Math.max(0, this.recoil - dt * 8);
-    this.flashTime -= dt;
-    this.flash.visible = this.flashTime > 0;
   }
+
+  // ---------- cameras ----------
 
   /** First-person camera at the player's eye. */
   setFirstPerson(body, yaw, pitch, moving, dt) {
@@ -377,13 +505,6 @@ export class World {
     const bobY = moving ? Math.sin(this.bob) * 0.03 : 0;
     this.camera.position.set(body.x, body.y + EYE_HEIGHT + bobY * 0.5, body.z);
     this.camera.rotation.set(pitch, yaw, 0);
-    this.viewmodel.visible = true;
-    this.viewmodel.position.set(
-      0.2 + (moving ? Math.cos(this.bob * 0.5) * 0.01 : 0),
-      -0.18 + bobY * 0.4,
-      -0.42 + this.recoil * 0.06,
-    );
-    this.viewmodel.rotation.x = this.recoil * 0.15;
   }
 
   /** Lying on the floor after being shot. */
@@ -391,7 +512,6 @@ export class World {
     const drop = Math.min(t * 2, 1);
     this.camera.position.set(body.x, body.y + EYE_HEIGHT - drop * 1.25, body.z);
     this.camera.rotation.set(-0.2 * drop, yaw, drop * 0.6);
-    this.viewmodel.visible = false;
   }
 
   /** Slowly orbiting overview for lobbies and spectators. */
@@ -399,15 +519,9 @@ export class World {
     const a = time * 0.08;
     this.camera.position.set(Math.sin(a) * 30, 22, Math.cos(a) * 30);
     this.camera.rotation.set(-0.6, a, 0);
-    this.viewmodel.visible = false;
   }
 
   render() {
-    this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    if (this.viewmodel.visible) {
-      this.renderer.clearDepth();
-      this.renderer.render(this.viewScene, this.viewCamera);
-    }
   }
 }

@@ -40,6 +40,15 @@ function buildBoxes() {
     }
   }
 
+  // Christmas tree in the middle of the platform. Only its trunk-and-lower-
+  // branches core is solid, so it works as cover without filling the platform.
+  b.push(box('tree', -0.9, 3, -0.9, 0.9, 9, 0.9));
+
+  // Snowmen near the east and west walls (solid, about head height)
+  for (const [x, z] of [[19, 13], [-19, -13], [-19, 13], [19, -13]]) {
+    b.push(box('snowman', x - 0.5, 0, z - 0.5, x + 0.5, 1.9, z + 0.5));
+  }
+
   // Pillars east/west of the platform
   for (const sx of [1, -1]) {
     b.push(box('pillar', sx * 8.75, 0, -0.75, sx * 7.25, WALL_HEIGHT, 0.75));

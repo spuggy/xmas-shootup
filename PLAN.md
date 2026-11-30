@@ -58,7 +58,8 @@ player who joins mid-round watches until the next round.
    fill slots, snapshot sync, remote player smoothing.
 3. **Playtest polish**: tune bot difficulty, damage and speed after a family
    test; mouse sensitivity setting; scoreboard (Tab).
-4. **Arena polish**: a festive skin (snow, lights, a tree in the middle), a
+4. **Arena polish**: festive retro skin *(done: snow, fairy lights, tree,
+   snowmen, presents, pixel-art handgun and status bar)*. Still to do: a
    second ramp to the high ground, and bots that climb to the platform.
 5. **Zero-install host (optional)**: package the server as a single Mac
    executable so the host Mac doesn't need Node.

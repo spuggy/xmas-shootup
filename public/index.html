@@ -15,12 +15,16 @@
   <div id="hud" hidden>
     <div id="vignette"></div>
     <div id="crosshair"><div id="hitmarker"></div></div>
-    <div id="alive"></div>
     <div id="feed"></div>
     <div id="center"></div>
-    <div id="status">
-      <div id="lives"></div>
-      <div id="hp-bar"><div id="hp-fill"></div><span id="hp-text"></span></div>
+    <canvas id="gun" hidden></canvas>
+    <!-- Retro status bar: big pixel numbers along the bottom of the screen. -->
+    <div id="statusbar">
+      <div class="sb-cell"><canvas id="sb-health"></canvas><span>HEALTH</span></div>
+      <div class="sb-cell"><canvas id="sb-lives"></canvas><span>LIVES</span></div>
+      <div class="sb-cell sb-emblem"><canvas id="sb-emblem"></canvas></div>
+      <div class="sb-cell"><canvas id="sb-kills"></canvas><span>KILLS</span></div>
+      <div class="sb-cell"><canvas id="sb-left"></canvas><span>LEFT</span></div>
     </div>
     <div id="scoreboard" class="panel" hidden></div>
     <!-- Always on screen so nobody has to remember the keys. -->
@@ -92,6 +96,7 @@
           <label>Mouse sensitivity
             <input id="sens" type="range" min="0.0006" max="0.006" step="0.0002">
           </label>
+          <label class="check"><input id="retro" type="checkbox"> Chunky retro pixels</label>
         </div>
       </section>
     </div>
