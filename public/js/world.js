@@ -50,23 +50,38 @@ function crateTexture() {
   return t;
 }
 
+/**
+ * Name tag that stays the same size on screen at any distance
+ * (sizeAttenuation off). Still hidden behind walls, so it can't be used to
+ * see where people are hiding.
+ */
 function nameSprite(name, color) {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 64;
+  c.width = 512;
+  c.height = 128;
   const g = c.getContext('2d');
-  g.font = 'bold 34px system-ui, sans-serif';
+  g.font = 'bold 64px system-ui, -apple-system, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.lineWidth = 6;
-  g.strokeStyle = 'rgba(0,0,0,0.7)';
-  g.strokeText(name, 128, 32);
-  g.fillStyle = color;
-  g.fillText(name, 128, 32);
+  const w = Math.min(500, g.measureText(name).width + 48);
+  // Dark pill outlined in the player's colour; white text reads on any colour.
+  g.fillStyle = 'rgba(10, 14, 20, 0.7)';
+  g.strokeStyle = color;
+  g.lineWidth = 10;
+  g.beginPath();
+  if (g.roundRect) g.roundRect(256 - w / 2, 14, w, 100, 50);
+  else g.rect(256 - w / 2, 14, w, 100);
+  g.fill();
+  g.stroke();
+  g.fillStyle = '#ffffff';
+  g.fillText(name, 256, 66, 440);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true }));
-  s.scale.set(1.6, 0.4, 1);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, depthTest: true, transparent: true, sizeAttenuation: false,
+  }));
+  s.scale.set(0.3, 0.075, 1); // about 5% of the screen height
+  s.renderOrder = 10;
   return s;
 }
 
@@ -227,7 +242,7 @@ export class World {
     );
     shield.position.y = PLAYER_HEIGHT / 2;
     const label = nameSprite(p.name, p.color);
-    label.position.y = PLAYER_HEIGHT + 0.45;
+    label.position.y = PLAYER_HEIGHT + 0.35;
     g.add(legL, legR, torso, head, arm, shield, label);
     this.scene.add(g);
     return { group: g, head, arm, legL, legR, shield, walk: 0, pos: new THREE.Vector3(p.x, p.y, p.z), yaw: p.yaw, init: false };
