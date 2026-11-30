@@ -3,11 +3,13 @@
 import { World } from './world.js';
 import { LocalTransport, NetTransport } from './transports.js';
 import * as sfx from './audio.js';
-import { createBody, moveBody, viewDirection, eyePosition, raycastWorld, rayAabb, playerHitBox } from '/shared/physics.js';
+import {
+  createBody, moveBody, viewDirection, eyePosition, raycastWorld, rayAabb, playerHitBox, hasLineOfSight,
+} from '/shared/physics.js';
 import { FIRE_INTERVAL, MAX_HEALTH, LIVES, WEAPON_RANGE } from '/shared/constants.js';
 
 const $ = (id) => document.getElementById(id);
-const TEST_MODE = new URLSearchParams(location.search).has('test'); // automated tests: no pointer lock
+const TEST_MODE = new URLSearchParams(location.search).has('test'); // automated tests: always active
 
 // ---------- settings (remembered per browser; storage may be unavailable) ----------
 function load(key, fallback) {
@@ -19,6 +21,8 @@ function save(key, value) {
 $('name').value = load('xs-name', '');
 $('sens').value = load('xs-sens', '0.0022');
 $('sens').addEventListener('input', () => save('xs-sens', $('sens').value));
+$('turn').value = load('xs-turn', '2.4');
+$('turn').addEventListener('input', () => save('xs-turn', $('turn').value));
 const playerName = () => $('name').value.trim() || 'Player';
 
 // ---------- world and state ----------
@@ -30,49 +34,78 @@ let snap = null;
 let myInfo = null; // my entry in the latest snapshot
 const me = { body: null, yaw: 0, pitch: 0, seq: 0, lastFire: -Infinity, diedAt: 0 };
 const keys = new Set();
-let firing = false;
+let mouseFiring = false;
+let active = false; // false = paused behind the "press Enter" screen
+let lastMouseAim = -Infinity; // when the mouse last moved the view
+let turnHeld = 0;
 let clock = 0;
 let lastCountdown = null;
 const flashes = []; // {text, until}
 let damageFlash = 0;
 let hitFlash = 0;
 
-const isLocked = () => TEST_MODE || document.pointerLockElement === world.canvas;
+const isActive = () => TEST_MODE || active;
+const mouseLocked = () => document.pointerLockElement === world.canvas;
 const nameOf = (id) => snap?.players.find((p) => p.id === id)?.name ?? '?';
 const colorOf = (id) => snap?.players.find((p) => p.id === id)?.color ?? '#fff';
 
 // ---------- input ----------
+// Keyboard-only play is the default; a mouse (pointer lock) is optional.
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'Space', 'Tab',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
 addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement) return;
-  if (e.code === 'Tab') e.preventDefault();
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+  if (transport && GAME_KEYS.has(e.code)) e.preventDefault(); // no page scrolling / button presses
+  if (e.code === 'Escape') active = false;
+  if (e.code === 'Enter' && transport && !active && !$('click-to-play').hidden) activate(false);
   keys.add(e.code);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); firing = false; });
-addEventListener('mousedown', (e) => { if (e.button === 0 && isLocked()) firing = true; });
-addEventListener('mouseup', (e) => { if (e.button === 0) firing = false; });
+addEventListener('blur', () => { keys.clear(); mouseFiring = false; });
+addEventListener('mousedown', (e) => { if (e.button === 0 && isActive() && mouseLocked()) mouseFiring = true; });
+addEventListener('mouseup', (e) => { if (e.button === 0) mouseFiring = false; });
 addEventListener('mousemove', (e) => {
-  if (document.pointerLockElement !== world.canvas) return;
+  if (!mouseLocked()) return;
   const s = Number($('sens').value);
   me.yaw -= e.movementX * s;
   me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - e.movementY * s));
+  lastMouseAim = clock;
 });
+// Releasing the mouse with Esc pauses, the same as Esc for keyboard players.
+document.addEventListener('pointerlockchange', () => { if (!mouseLocked()) active = false; });
 
-function lockPointer() {
+/** Start (or resume) playing. withMouse: also capture the mouse for aiming. */
+function activate(withMouse) {
   sfx.unlockAudio();
-  if (TEST_MODE) return;
-  const req = world.canvas.requestPointerLock?.();
-  if (req && req.catch) req.catch(() => {}); // e.g. relocking too soon after Esc
+  active = true;
+  // A focused button would be "pressed" again by Space, which is the fire key.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  if (withMouse && !TEST_MODE) {
+    const req = world.canvas.requestPointerLock?.();
+    if (req && req.catch) req.catch(() => {}); // e.g. relocking too soon after Esc
+  }
 }
 
 function moveInput() {
   const has = (...c) => c.some((k) => keys.has(k));
   return {
     forward: (has('KeyW', 'ArrowUp') ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0),
-    strafe: (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0),
-    jump: has('Space'),
+    strafe: (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0),
+    jump: has('KeyE'),
   };
 }
+
+/** Arrow-key turning; speeds up the longer the key is held so small taps aim finely. */
+function keyboardTurn(dt) {
+  const dir = (keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0);
+  turnHeld = dir ? turnHeld + dt : 0;
+  if (!dir) return;
+  const speed = Number($('turn').value) * (0.45 + 0.55 * Math.min(turnHeld / 0.35, 1));
+  me.yaw += dir * speed * dt;
+}
+
+const keyboardAiming = () => clock - lastMouseAim > 3;
 
 // ---------- menus ----------
 function show(id, on) { $(id).hidden = !on; }
@@ -82,7 +115,7 @@ function startSolo() {
   soloOpts = { bots: Number($('solo-bots').value), difficulty: $('solo-diff').value };
   setTransport(new LocalTransport(playerName()), 'solo');
   transport.start(soloOpts);
-  lockPointer();
+  activate(false);
 }
 
 async function joinMulti() {
@@ -122,14 +155,14 @@ function quitToMenu() {
 
 $('play-solo').onclick = startSolo;
 $('join').onclick = joinMulti;
-$('again').onclick = () => { transport.start(soloOpts); lockPointer(); };
+$('again').onclick = () => { transport.start(soloOpts); activate(false); };
 $('to-menu').onclick = quitToMenu;
 $('quit').onclick = (e) => { e.stopPropagation(); quitToMenu(); };
-$('click-to-play').onclick = lockPointer;
+$('click-to-play').onclick = () => activate(true);
 $('lobby-leave').onclick = quitToMenu;
 $('lobby-start').onclick = () => {
   transport.start({ bots: Number($('lobby-bots').value), difficulty: $('lobby-diff').value });
-  lockPointer();
+  activate(false);
 };
 $('lobby-url').textContent = location.host.startsWith('localhost')
   ? `this Mac's address (shown in the host's terminal)`
@@ -209,15 +242,48 @@ function onMessage(s, events) {
 }
 
 // ---------- shooting ----------
+const AIM_CONE = 0.07; // radians either side of the crosshair
+
+/**
+ * Doom-style auto-aim for keyboard players, who can't aim up/down or make
+ * fine turns: if a visible enemy is roughly in front, the shot goes to their
+ * chest. Mouse players aim for themselves (and can still get headshots).
+ */
+function aimFor(o) {
+  if (!keyboardAiming()) return [me.yaw, me.pitch];
+  let best = null;
+  let bestScore = 1;
+  for (const p of snap.players) {
+    if (p.id === transport.myId || !p.alive || !p.inRound) continue;
+    const target = [p.x, p.y + 1.1, p.z];
+    const dx = target[0] - o[0];
+    const dz = target[2] - o[2];
+    const horiz = Math.hypot(dx, dz);
+    if (horiz < 0.3) continue;
+    const yaw = Math.atan2(-dx, -dz);
+    const off = Math.abs(Math.atan2(Math.sin(yaw - me.yaw), Math.cos(yaw - me.yaw)));
+    // Close enemies are wide on screen, so widen the cone for them.
+    const score = off / Math.max(AIM_CONE, Math.atan(0.6 / horiz));
+    if (score < bestScore && hasLineOfSight(o, target)) {
+      bestScore = score;
+      best = [yaw, Math.atan2(target[1] - o[1], horiz)];
+    }
+  }
+  return best || [me.yaw, me.pitch];
+}
+
 function tryFire() {
-  if (!firing || !isLocked() || !myInfo?.alive || snap?.state !== 'playing' || !me.body) return;
+  const wantFire = mouseFiring || keys.has('Space');
+  if (!wantFire || !isActive() || !myInfo?.alive || snap?.state !== 'playing' || !me.body) return;
   if (clock - me.lastFire < FIRE_INTERVAL) return;
   me.lastFire = clock;
-  transport.fire(me.yaw, me.pitch);
+
+  const o = eyePosition(me.body);
+  const [yaw, pitch] = aimFor(o);
+  transport.fire(yaw, pitch);
 
   // Local effects straight away; the game decides hits and damage.
-  const o = eyePosition(me.body);
-  const d = viewDirection(me.yaw, me.pitch);
+  const d = viewDirection(yaw, pitch);
   let t = raycastWorld(o, d, WEAPON_RANGE);
   for (const p of snap.players) {
     if (p.id === transport.myId || !p.alive || !p.inRound) continue;
@@ -276,10 +342,10 @@ function updateUi(dt) {
   // Solo results stay up after the game drops back to its lobby state.
   show('results', inGame && (state === 'ended' || (mode === 'solo' && state === 'lobby')));
   show('hud', inGame && (playingish || state === 'ended'));
-  show('click-to-play', inGame && playingish && meIn && !isLocked());
+  show('click-to-play', inGame && playingish && meIn && !isActive());
   show('results-solo', mode === 'solo');
   show('results-multi', mode === 'multi');
-  if (transport instanceof LocalTransport) transport.paused = !isLocked() && playingish;
+  if (transport instanceof LocalTransport) transport.paused = !isActive() && playingish;
 
   if (!snap) return;
 
@@ -385,7 +451,10 @@ function frame(now) {
     const alive = !!(myInfo?.alive && me.body);
     let moving = false;
     if (alive) {
-      const input = isLocked() && snap?.state === 'playing' ? moveInput() : { forward: 0, strafe: 0, jump: false };
+      if (isActive()) keyboardTurn(dt);
+      // Keyboard players can't look up/down, so level the view back out.
+      if (keyboardAiming()) me.pitch *= Math.exp(-dt * 4);
+      const input = isActive() && snap?.state === 'playing' ? moveInput() : { forward: 0, strafe: 0, jump: false };
       moving = (input.forward || input.strafe) && me.body.onGround;
       moveBody(me.body, input, me.yaw, dt);
       transport.sendState({ x: me.body.x, y: me.body.y, z: me.body.z, yaw: me.yaw, pitch: me.pitch, seq: me.seq });
@@ -415,5 +484,5 @@ window.__arena = {
   get myId() { return transport?.myId; },
   me,
   keys,
-  setFiring(v) { firing = v; },
+  setFiring(v) { mouseFiring = v; },
 };

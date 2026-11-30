@@ -14,7 +14,7 @@ to install, except on the one Mac that hosts the game.
 | Look | Low-poly 3D, true 3D with jumping and height |
 | Players | 2–4, teens and adults, no gore |
 | Win rule | Last survivor wins; everyone has 3 lives |
-| Controls | Keyboard + mouse (WASD, mouse aim, Space to jump, click to shoot) |
+| Controls | Keyboard only (arrows turn, WASD move, Space shoots, E jumps) with Doom-style auto-aim; a mouse is optional. Key guide always on screen |
 | Weapon | One hitscan blaster: 25 damage to the body, 50 to the head, about 4.5 shots per second, no ammo or pickups |
 | Solo | Same arena and rules against 3–5 bots; bots can also fill empty multiplayer slots |
 | Arena | One hand-built arena |

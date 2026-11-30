@@ -23,6 +23,17 @@
       <div id="hp-bar"><div id="hp-fill"></div><span id="hp-text"></span></div>
     </div>
     <div id="scoreboard" class="panel" hidden></div>
+    <!-- Always on screen so nobody has to remember the keys. -->
+    <div id="hud-keys">
+      <div class="keyguide">
+        <div><kbd>W</kbd><kbd>S</kbd> or <kbd>↑</kbd><kbd>↓</kbd> move</div>
+        <div><kbd>A</kbd><kbd>D</kbd> step sideways</div>
+        <div><kbd>←</kbd><kbd>→</kbd> turn</div>
+        <div><kbd class="wide">Space</kbd> shoot</div>
+        <div><kbd>E</kbd> jump</div>
+        <div><kbd>Tab</kbd> scores · <kbd>Esc</kbd> pause</div>
+      </div>
+    </div>
   </div>
 
   <div id="menu" class="overlay">
@@ -61,14 +72,27 @@
         </section>
       </div>
 
-      <details class="controls">
-        <summary>Controls &amp; settings</summary>
-        <p><b>WASD</b> or arrows: move · <b>Mouse</b>: aim · <b>Click</b>: shoot (hold for auto) ·
-           <b>Space</b>: jump · <b>Tab</b>: scores · <b>Esc</b>: release mouse</p>
-        <label class="field">Mouse sensitivity
-          <input id="sens" type="range" min="0.0006" max="0.006" step="0.0002">
-        </label>
-      </details>
+      <section class="controls">
+        <h2>Controls</h2>
+        <div class="keyguide">
+        <div><kbd>W</kbd><kbd>S</kbd> or <kbd>↑</kbd><kbd>↓</kbd> move</div>
+        <div><kbd>A</kbd><kbd>D</kbd> step sideways</div>
+        <div><kbd>←</kbd><kbd>→</kbd> turn</div>
+        <div><kbd class="wide">Space</kbd> shoot</div>
+        <div><kbd>E</kbd> jump</div>
+        <div><kbd>Tab</kbd> scores · <kbd>Esc</kbd> pause</div>
+      </div>
+        <p class="hint">No mouse needed: shots aim themselves at anyone roughly in front of you.
+          Got a mouse? Click the game to aim with it instead.</p>
+        <div class="row">
+          <label>Turn speed (arrow keys)
+            <input id="turn" type="range" min="1.2" max="4.5" step="0.1">
+          </label>
+          <label>Mouse sensitivity
+            <input id="sens" type="range" min="0.0006" max="0.006" step="0.0002">
+          </label>
+        </div>
+      </section>
     </div>
   </div>
 
@@ -112,8 +136,9 @@
 
   <div id="click-to-play" class="overlay" hidden>
     <div class="panel small">
-      <h2>Click to play</h2>
-      <p class="hint">Your mouse controls aiming. Press Esc to get it back.</p>
+      <h2>Paused</h2>
+      <p>Press <kbd>Enter</kbd> to play</p>
+      <p class="hint">or click here to aim with a mouse (Esc to release it)</p>
       <button id="quit" class="link">Quit to menu</button>
     </div>
   </div>

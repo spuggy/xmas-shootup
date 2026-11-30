@@ -19,14 +19,20 @@ fill out the numbers.
 
 ## Controls
 
+No mouse needed, and the keys are shown on screen the whole time.
+
 | | |
 |---|---|
-| WASD / arrows | Move |
-| Mouse | Aim |
-| Click (hold) | Shoot |
-| Space | Jump |
+| W / S or ↑ / ↓ | Move forward / back |
+| A / D | Step sideways |
+| ← / → | Turn |
+| Space (hold) | Shoot |
+| E | Jump |
 | Tab | Scores |
-| Esc | Release the mouse |
+| Esc / Enter | Pause / resume |
+
+Keyboard players get Doom-style auto-aim: shots lock onto an enemy who is
+roughly in front of you. If you have a mouse, click the game to aim with it.
 
 ## Development
 
