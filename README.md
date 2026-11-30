@@ -18,6 +18,44 @@ Open that address in Safari or Chrome, type your name and click **Join family
 game**. Anyone in the lobby can press **Start round**, and you can add bots to
 fill out the numbers.
 
+## Play with family in other homes (Tailscale)
+
+Start the game with `npm start` as usual, then pick one of these.
+
+**Everyone has Tailscale and is on your tailnet** (or you've shared your Mac
+with them). You don't run any Tailscale command. Find your address and send it
+to them:
+
+```
+tailscale ip -4      # e.g. 100.101.102.103  ->  http://100.101.102.103:2512
+tailscale status     # your Mac's Tailscale name is on the first line
+```
+
+**Players without Tailscale: Tailscale Funnel.** In a second Terminal window,
+while `npm start` is running in the first:
+
+```
+tailscale funnel --https=8443 2512
+```
+
+It prints a public link like `https://your-mac.tail1234.ts.net:8443`. Send the
+whole link, including `:8443`. Press **Ctrl+C** to stop sharing when you're
+done.
+
+- Port 8443 leaves Tailscale's usual port 443 free for anything else you
+  already share. If you get `listener already exists for port 443`, that's
+  the reason to use this command.
+- Funnel can only use ports 443, 8443 or 10000.
+- If you started the game on another port (`npm start -- 8080`), use that
+  number instead of 2512.
+- **Anyone with the Funnel link can join**, because the game has no passwords.
+  Only share it with family, and stop Funnel when you've finished playing.
+
+If Terminal says `command not found: tailscale` (common with the Mac App Store
+version), use the full path, e.g.
+`/Applications/Tailscale.app/Contents/MacOS/Tailscale funnel --https=8443 2512`,
+or turn on the command-line tool in the Tailscale menu-bar app's settings.
+
 ## Controls
 
 No mouse needed, and the keys are shown on screen the whole time.
@@ -42,7 +80,7 @@ npm install
 npm start              # http://localhost:2512 (25/12!)
 npm start -- 8080      # use a different port
 PORT=8080 npm start    # same thing, via an environment variable
-npm test       # game-logic tests
+npm test               # game-logic tests
 ```
 
 `PLAN.md` has the design decisions and roadmap.
