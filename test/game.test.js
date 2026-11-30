@@ -101,15 +101,39 @@ test('the host can give a player extra lives, which stick if they rejoin', () =>
   const bot = [...g.players.values()].find((p) => p.isBot);
   assert.equal(g.setStartLives(bot.id, 10), false, 'bots are not adjustable');
 
-  // Mid-round changes apply the difference straight away, never below 1.
+  // Never below the normal number; mid-round changes apply straight away.
+  assert.equal(g.setStartLives('b', 1), true);
+  assert.equal(g.players.get('b').startLives, 3);
   g.tick(4);
   g.setStartLives('mum', 12);
   assert.equal(g.players.get('mum').lives, 12);
-  g.setStartLives('b', 1);
-  assert.equal(g.players.get('b').lives, 1);
 
   // Rejoining under the same name keeps the setting.
   g.removePlayer('mum');
   assert.equal(g.addPlayer('mum3', 'MUM').startLives, 12);
-  assert.equal(g.snapshot().players.find((p) => p.id === 'mum3').startLives, 12);
+  assert.equal(g.snapshot({ reveal: true }).players.find((p) => p.id === 'mum3').startLives, 12);
+});
+
+test('players never see the extra lives', () => {
+  const g = new Game();
+  const mum = g.addPlayer('mum', 'Mum');
+  g.addPlayer('b', 'B');
+  g.setStartLives('mum', 99);
+  g.startRound({ bots: 0 });
+  const shown = () => g.snapshot().players.find((p) => p.id === 'mum');
+  assert.equal(shown().lives, 3);
+  assert.equal('startLives' in shown(), false);
+  const seen = [];
+  for (let i = 0; i < 10; i++) {
+    g.time += 10; // past spawn protection
+    mum.alive = true;
+    g._damage(mum, 100, g.players.get('b'), false);
+    seen.push(shown().lives);
+  }
+  assert.deepEqual(seen, [2, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+  assert.equal(mum.lives, 89);
+  assert.equal(g.snapshot({ reveal: true }).players.find((p) => p.id === 'mum').lives, 89);
+  const kills = g.drainEvents().filter((e) => e.type === 'kill');
+  assert.ok(kills.every((e) => e.livesLeft >= 1 && e.livesLeft <= 2), 'kill events leak real lives');
+  assert.ok(!kills.some((e) => e.type === 'eliminated'));
 });

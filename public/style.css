@@ -200,6 +200,7 @@ td.num, th.num { text-align: right; }
 .host-players .stepper { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .host-players .stepper b { min-width: 4.6em; text-align: center; }
 .host-players button { padding: 4px 10px; }
+.host-players button:disabled { opacity: 0.35; cursor: default; }
 .host-players .stepper button { min-width: 2.2em; font-weight: 700; }
 .host-players .quick { display: flex; gap: 4px; }
 .host-players .quick button { font-size: 13px; }

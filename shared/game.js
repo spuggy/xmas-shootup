@@ -79,13 +79,16 @@ export class Game {
 
   /**
    * Host control: how many lives a human player starts each round with.
-   * Mid-round, a player who is still in gains (or loses) the difference
-   * straight away, but never drops below one life or comes back from out.
+   * The host can only give extra lives, never fewer than the normal number.
+   * Mid-round, a player who is still in gets the difference straight away
+   * (but never comes back from being out).
+   *
+   * Extra lives are a secret from the players: see shownLives().
    */
   setStartLives(id, lives) {
     const p = this.players.get(id);
     if (!p || p.isBot || !Number.isInteger(lives)) return false;
-    const n = Math.max(1, Math.min(MAX_LIVES, lives));
+    const n = Math.max(LIVES, Math.min(MAX_LIVES, lives));
     const delta = n - p.startLives;
     p.startLives = n;
     this.livesByName.set(nameKey(p.name), n);
@@ -93,6 +96,16 @@ export class Game {
       p.lives = Math.max(1, Math.min(MAX_LIVES, p.lives + delta));
     }
     return true;
+  }
+
+  /**
+   * Lives as the players see them. Extra lives from the host stay hidden:
+   * the hearts count down from the normal number as usual and then sit on
+   * the last one for as long as the secret extras last.
+   */
+  shownLives(p) {
+    if (p.lives <= 0) return 0;
+    return Math.min(p.lives, Math.max(1, LIVES - p.deaths));
   }
 
   /** Start a new round, replacing any old bots with `bots` new ones. */
@@ -203,7 +216,7 @@ export class Game {
     victim.lives--;
     victim.deaths++;
     attacker.kills++;
-    this.events.push({ type: 'kill', victim: victim.id, killer: attacker.id, head, livesLeft: victim.lives });
+    this.events.push({ type: 'kill', victim: victim.id, killer: attacker.id, head, livesLeft: this.shownLives(victim) });
     if (victim.lives > 0) {
       victim.respawnAt = this.time + RESPAWN_DELAY;
     } else {
@@ -277,7 +290,8 @@ export class Game {
     return e;
   }
 
-  snapshot() {
+  /** reveal: include the real lives and host settings (host controls only). */
+  snapshot({ reveal = false } = {}) {
     return {
       state: this.state,
       timer: round2(Math.max(0, this.timer)),
@@ -293,8 +307,8 @@ export class Game {
         yaw: round2(p.yaw),
         pitch: round2(p.pitch),
         hp: p.hp,
-        lives: p.lives,
-        startLives: p.startLives,
+        lives: reveal ? p.lives : this.shownLives(p),
+        ...(reveal && { startLives: p.startLives }),
         alive: p.alive,
         inRound: p.inRound,
         kills: p.kills,

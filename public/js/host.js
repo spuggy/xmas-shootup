@@ -1,6 +1,7 @@
 // Host controls: only on the page opened from the link that `npm start`
 // prints. The host can sit on the start screen (or in the lobby), watch
-// people join and change how many lives each of them gets.
+// people join and secretly give any of them extra lives. Players' own
+// screens never show the extras (Game.shownLives).
 //
 // It uses its own WebSocket that watches the game without being a player,
 // so the host can also join and play from the same page.
@@ -24,14 +25,15 @@ export function initHost(key, panel) {
   function send(obj) {
     if (ws?.readyState === 1) ws.send(JSON.stringify(obj));
   }
-  const setLives = (id, lives) => send({ t: 'setLives', id, lives: Math.max(1, Math.min(MAX_LIVES, lives)) });
+  const setLives = (id, lives) => send({ t: 'setLives', id, lives: Math.max(LIVES, Math.min(MAX_LIVES, lives)) });
 
-  function button(text, title, onclick, cls = '') {
+  function button(text, title, onclick, cls = '', disabled = false) {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = text;
     b.title = title;
     b.className = cls;
+    b.disabled = disabled;
     b.onclick = onclick;
     return b;
   }
@@ -60,7 +62,7 @@ export function initHost(key, panel) {
       name.textContent = p.name; // user input: never innerHTML
       const now = document.createElement('span');
       now.className = 'host-now';
-      if (playing && p.inRound) now.textContent = p.lives > 0 ? `now ${hearts(p.lives)}` : 'out';
+      if (playing && p.inRound) now.textContent = p.lives > 0 ? `really ${hearts(p.lives)}` : 'out';
       else if (playing) now.textContent = 'watching';
 
       const stepper = document.createElement('span');
@@ -68,7 +70,7 @@ export function initHost(key, panel) {
       const value = document.createElement('b');
       value.textContent = `${p.startLives} ${p.startLives === 1 ? 'life' : 'lives'}`;
       stepper.append(
-        button('−', 'One fewer life', () => setLives(p.id, p.startLives - 1)),
+        button('−', 'One fewer life (never below normal)', () => setLives(p.id, p.startLives - 1), '', p.startLives <= LIVES),
         value,
         button('+', 'One more life', () => setLives(p.id, p.startLives + 1)),
       );

@@ -13,7 +13,7 @@ import { TICK_RATE, MAX_PLAYERS, BOT_DIFFICULTY } from './shared/constants.js';
 
 const DEFAULT_PORT = 2512; // 25/12 - Christmas Day
 
-// Secret for the host controls (setting people's lives). Only the terminal
+// Secret for the host controls (giving people extra lives). Only the terminal
 // that ran `npm start` sees it, so a player (even one coming in through
 // Tailscale Funnel, which looks like localhost to us) can't use them.
 const HOST_KEY = crypto.randomBytes(8).toString('hex');
@@ -153,9 +153,14 @@ setInterval(() => {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   game.tick(dt);
-  const msg = JSON.stringify({ t: 'snap', snap: game.snapshot(), events: game.drainEvents() });
+  const events = game.drainEvents();
+  // Players never see extra lives the host has handed out; only the host does.
+  const msg = JSON.stringify({ t: 'snap', snap: game.snapshot(), events });
   for (const ws of sockets.values()) if (ws.readyState === 1) ws.send(msg);
-  for (const ws of hostSockets) if (ws.readyState === 1) ws.send(msg);
+  if (hostSockets.size) {
+    const hostMsg = JSON.stringify({ t: 'snap', snap: game.snapshot({ reveal: true }), events });
+    for (const ws of hostSockets) if (ws.readyState === 1) ws.send(hostMsg);
+  }
 }, 1000 / TICK_RATE);
 
 server.on('error', (err) => {
