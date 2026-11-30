@@ -1,6 +1,6 @@
 // Everything Three.js: the festive arena, player avatars, falling snow,
 // fairy lights and short-lived effects (tracers, sparks).
-// The first-person handgun is a 2D pixel-art overlay (see gun.js).
+// The first-person handgun is a 3D model on its own canvas (see gun.js).
 
 import * as THREE from 'three';
 import { BOXES, ARENA_HALF } from '/shared/arena.js';
