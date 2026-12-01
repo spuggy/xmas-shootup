@@ -88,6 +88,9 @@ let lastCountdown = null;
 const flashes = []; // {text, until}
 let damageFlash = 0;
 let hitFlash = 0;
+let streak = 0; // my kills since I last died
+const damageMarks = []; // {x, z, born}: where recent hits on me came from
+const STREAKS = ['', '', 'Double Jingle!', 'Triple Jingle!', 'Sleigh Ride!', 'Unstoppable Santa!'];
 
 const isActive = () => TEST_MODE || active;
 const mouseLocked = () => document.pointerLockElement === world.canvas;
@@ -259,27 +262,47 @@ function onMessage(s, events) {
           me.yaw = e.yaw;
           me.pitch = 0;
           me.seq = e.seq;
+          streak = 0;
         }
         break;
       case 'shot':
         if (e.id !== myId) {
-          world.addTracer(world.avatarMuzzle(e.id, e.from), e.to, colorOf(e.id));
+          world.addTracer(world.avatarMuzzle(e.id, e.from), e.to, colorOf(e.id), e.hit);
           const d = Math.hypot(e.from[0] - world.camera.position.x, e.from[2] - world.camera.position.z);
           sfx.playShot(Math.max(0.12, 1 - d / 50), Math.min(1, d / 35));
         }
         break;
       case 'hit':
-        if (e.id === myId) { damageFlash = 1; sfx.playHurt(); }
+        if (e.id === myId) {
+          damageFlash = 1;
+          sfx.playHurt();
+          world.shake(e.head ? 0.9 : 0.6);
+          const by = snap.players.find((p) => p.id === e.by);
+          if (by) damageMarks.push({ x: by.x, z: by.z, born: clock });
+        }
         if (e.by === myId) {
           hitFlash = 0.15;
+          $('hitmarker').classList.remove('kill');
           $('hitmarker').classList.toggle('head', e.head);
           sfx.playHitMarker(e.head);
         }
         break;
       case 'kill':
         feed([[nameOf(e.killer), colorOf(e.killer)], [e.head ? '  ◎ headshot  ' : '  ✕  '], [nameOf(e.victim), colorOf(e.victim)]]);
-        if (e.victim === myId) { me.diedAt = clock; sfx.playDeath(); }
-        if (e.killer === myId) { sfx.playKill(); flash(`You got ${nameOf(e.victim)}!`, 1.2); }
+        {
+          const v = snap.players.find((p) => p.id === e.victim);
+          if (v && e.victim !== myId) world.knockoutBurst(e.victim, [v.x, v.y, v.z], v.color);
+        }
+        if (e.victim === myId) { me.diedAt = clock; streak = 0; sfx.playDeath(); }
+        if (e.killer === myId) {
+          streak++;
+          sfx.playKill();
+          hitFlash = 0.35;
+          $('hitmarker').classList.add('kill');
+          const call = STREAKS[Math.min(streak, STREAKS.length - 1)];
+          if (call) { sfx.playJingle(streak); flash(`${call}\nYou got ${nameOf(e.victim)}!`, 1.6); }
+          else flash(e.head ? `Headshot! You got ${nameOf(e.victim)}!` : `You got ${nameOf(e.victim)}!`, 1.2);
+        }
         break;
       case 'eliminated':
         if (e.id !== myId) feed([[nameOf(e.id), colorOf(e.id)], [' is out']], 'sys');
@@ -343,13 +366,15 @@ function tryFire() {
   // Local effects straight away; the game decides hits and damage.
   const d = viewDirection(yaw, pitch);
   let t = raycastWorld(o, d, WEAPON_RANGE);
+  let hitPlayer = false;
   for (const p of snap.players) {
     if (p.id === transport.myId || !p.alive || !p.inRound) continue;
     const hb = playerHitBox(p);
-    t = Math.min(t, rayAabb(o, d, hb.min, hb.max));
+    const tp = rayAabb(o, d, hb.min, hb.max);
+    if (tp < t) { t = tp; hitPlayer = true; }
   }
   gun.kick();
-  world.addTracer(world.myMuzzle(), o.map((v, i) => v + d[i] * t), myInfo.color);
+  world.addTracer(world.myMuzzle(), o.map((v, i) => v + d[i] * t), myInfo.color, hitPlayer);
   sfx.playShot(1);
 }
 
@@ -503,18 +528,44 @@ function updateUi(dt) {
       text = `You're out! (#${myInfo.place})\nWatching the rest of the round…`;
     }
   }
-  center.textContent = text;
+  if (center.textContent !== text) {
+    center.textContent = text;
+    // Countdown numbers, kills and callouts pop in; status lines don't.
+    center.classList.remove('pop');
+    if (big || flashes.length) { void center.offsetWidth; center.classList.add('pop'); }
+  }
   center.classList.toggle('big', big);
 
   damageFlash = Math.max(0, damageFlash - dt * 2.5);
-  $('vignette').style.opacity = String(damageFlash);
+  // Low health: the red edge throbs like a heartbeat.
+  const low = myInfo?.alive && playingish && hp <= 25 ? 0.35 + 0.2 * Math.max(0, Math.sin(clock * 7)) : 0;
+  $('vignette').style.opacity = String(Math.max(damageFlash, low));
+  updateDamageMarks();
   hitFlash = Math.max(0, hitFlash - dt);
   $('hitmarker').style.opacity = hitFlash > 0 ? '1' : '0';
+}
+
+/** Red arcs round the crosshair pointing at whoever just shot me. */
+function updateDamageMarks() {
+  const ring = $('dmg-ring');
+  while (damageMarks.length && (clock - damageMarks[0].born > 1.6 || damageMarks.length > 4)) damageMarks.shift();
+  if (!myInfo?.alive || !me.body) damageMarks.length = 0;
+  while (ring.children.length < damageMarks.length) ring.append(document.createElement('div'));
+  [...ring.children].forEach((el, i) => {
+    const m = damageMarks[i];
+    el.hidden = !m;
+    if (!m) return;
+    const yaw = Math.atan2(-(m.x - me.body.x), -(m.z - me.body.z));
+    const rel = Math.atan2(Math.sin(yaw - me.yaw), Math.cos(yaw - me.yaw));
+    el.style.transform = `rotate(${-rel}rad)`;
+    el.style.opacity = String(Math.min(1, 2 * (1 - (clock - m.born) / 1.6)));
+  });
 }
 
 // ---------- frame loop ----------
 let last = performance.now();
 let lastMoving = false;
+let stepTimer = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -531,7 +582,14 @@ function frame(now) {
       if (keyboardAiming()) me.pitch *= Math.exp(-dt * 4);
       const input = isActive() && snap?.state === 'playing' ? moveInput() : { forward: 0, strafe: 0, jump: false };
       moving = !!(input.forward || input.strafe) && me.body.onGround;
+      const wasAirborne = !me.body.onGround;
+      const fallSpeed = -me.body.vy;
       moveBody(me.body, input, me.yaw, dt);
+      if (wasAirborne && me.body.onGround && fallSpeed > 4) { world.land(fallSpeed); sfx.playStep(1.4); }
+      if (moving) {
+        stepTimer -= dt;
+        if (stepTimer <= 0) { stepTimer = 0.33; sfx.playStep(1); }
+      } else stepTimer = 0.1;
       transport.sendState({ x: me.body.x, y: me.body.y, z: me.body.z, yaw: me.yaw, pitch: me.pitch, seq: me.seq });
       tryFire();
     }

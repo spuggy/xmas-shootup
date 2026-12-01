@@ -116,6 +116,35 @@ export function playDeath() {
   tone('sawtooth', 300, 40, 0.6, 0.3);
 }
 
+/** Crunch of a boot in the snow. */
+export function playStep(volume = 1) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  burst(t, 'bandpass', 900 + Math.random() * 500, 0.09, 0.07 * volume, 1.2);
+  burst(t + 0.015, 'lowpass', 400, 0.07, 0.06 * volume);
+}
+
+/** Kill streak: sleigh bells and a rising chime, longer for bigger streaks. */
+export function playJingle(level = 2) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  for (let i = 0; i < 4 + level * 2; i++) burst(t + i * 0.05 + Math.random() * 0.02, 'bandpass', 6500 + Math.random() * 2500, 0.1, 0.25, 8);
+  const notes = [1046.5, 1318.5, 1568, 2093, 2637].slice(0, Math.min(5, level + 1));
+  notes.forEach((f, i) => {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    const at = t + 0.05 + i * 0.08;
+    o.type = 'triangle';
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.18, at + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.6);
+    o.connect(g).connect(master);
+    o.start(at);
+    o.stop(at + 0.7);
+  });
+}
+
 export function playBeep(high) {
   tone('sine', high ? 1320 : 660, high ? 1320 : 660, high ? 0.35 : 0.15, 0.25);
 }
