@@ -8,10 +8,22 @@ import { EYE_HEIGHT, PLAYER_HEIGHT, MAX_HEALTH } from '/shared/constants.js';
 import {
   snowTexture, brickTexture, woodTexture, hedgeTexture, candyTexture, presentTexture, skyTexture, moonTexture,
 } from './pixelart.js';
+import { Particles, glowTexture } from './fx.js';
 
 const RETRO_HEIGHT = 480; // internal render height in "chunky pixels" mode
 const TILE = 2; // metres per texture repeat on walls and floors
 const LIGHT_COLORS = [0xff3b3b, 0x3bff6e, 0x3b8bff, 0xffd23b];
+const GLOW = glowTexture();
+
+/** Soft additive halos around light bulbs, one Points object per colour. */
+function halos(positions, color, size) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions.flatMap((v) => [v.x, v.y, v.z]), 3));
+  return new THREE.Points(geo, new THREE.PointsMaterial({
+    color, size, map: GLOW, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0.8,
+  }));
+}
+
 const PRESENTS = [
   ['#c62828', '#ffd54f'], ['#2e7d32', '#e53935'], ['#1565c0', '#f5f5f5'],
   ['#f9a825', '#c62828'], ['#6a1b9a', '#ffd54f'], ['#00838f', '#f5f5f5'],
@@ -255,6 +267,15 @@ export class World {
     this._buildSigns();
     this._buildSnow();
 
+    // Muzzle flash light: always in the scene (intensity 0 when idle) so
+    // turning it on never forces the shaders to recompile.
+    this.muzzleLight = new THREE.PointLight(0xffc070, 0, 9, 1.6);
+    this.scene.add(this.muzzleLight);
+    this.fx = new Particles(this.scene);
+    this.confetti = new Particles(this.scene, { additive: false, size: 0.16 });
+    this.shakeAmt = 0;
+    this.landDip = 0;
+
     this.avatars = new Map();
     this.effects = [];
     this.bob = 0;
@@ -265,6 +286,11 @@ export class World {
   }
 
   // ---------- scenery ----------
+
+  _add(obj) {
+    this.scene.add(obj);
+    return obj;
+  }
 
   _buildSky() {
     const sky = new THREE.Mesh(
@@ -355,6 +381,18 @@ export class World {
     star.position.y = 5.9;
     g.add(star);
     this.star = star;
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: GLOW, color: 0xffd36b, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false,
+    }));
+    glow.scale.setScalar(3.2);
+    glow.position.y = 5.9;
+    g.add(glow);
+    this.starGlow = glow;
+    // Warm glow from the tree lights onto the snow around it.
+    const warm = new THREE.PointLight(0xffb45a, 6, 11, 1.5);
+    warm.position.y = 2.5;
+    g.add(warm);
+    this.treeLight = warm;
     g.position.set(x, y, z);
     this.scene.add(g);
   }
@@ -400,12 +438,15 @@ export class World {
       return mesh;
     });
     const m = new THREE.Matrix4();
+    const glowSpots = LIGHT_COLORS.map(() => []);
     spots.forEach(([x, z], i) => {
       // Gentle sag between nail points
       const y = 5.75 - Math.abs(Math.sin((x + z) * 1.4)) * 0.18;
       const bulb = this.bulbs[i % LIGHT_COLORS.length];
       bulb.setMatrixAt(bulb.count++, m.makeTranslation(x, y, z));
+      glowSpots[i % LIGHT_COLORS.length].push(new THREE.Vector3(x, y, z));
     });
+    this.halos = glowSpots.map((p, i) => this._add(halos(p, LIGHT_COLORS[i], 0.9)));
   }
 
   /**
@@ -479,10 +520,13 @@ export class World {
       return mesh;
     });
     const m = new THREE.Matrix4();
+    const glowSpots = LIGHT_COLORS.map(() => []);
     bulbSpots.forEach((v, i) => {
       const bulb = this.signBulbs[i % LIGHT_COLORS.length];
       bulb.setMatrixAt(bulb.count++, m.makeTranslation(v.x, v.y, v.z));
+      glowSpots[i % LIGHT_COLORS.length].push(v);
     });
+    this.signHalos = glowSpots.map((p, i) => this._add(halos(p, LIGHT_COLORS[i], 0.9)));
   }
 
   /** What the billboards say: the host's title, or a festive default. */
@@ -520,11 +564,19 @@ export class World {
     const phase = Math.floor(this.time * 1.6) % LIGHT_COLORS.length;
     this.bulbs.forEach((b, i) => {
       b.material.color.set(LIGHT_COLORS[i]).multiplyScalar(i === phase ? 0.25 : 1);
+      this.halos[i].material.opacity = i === phase ? 0.12 : 0.75;
     });
     this.signBulbs.forEach((b, i) => {
-      b.material.color.set(LIGHT_COLORS[i]).multiplyScalar(i === (phase + 2) % LIGHT_COLORS.length ? 0.25 : 1);
+      const off = i === (phase + 2) % LIGHT_COLORS.length;
+      b.material.color.set(LIGHT_COLORS[i]).multiplyScalar(off ? 0.25 : 1);
+      this.signHalos[i].material.opacity = off ? 0.12 : 0.75;
     });
     if (this.star) this.star.rotation.y += dt;
+    if (this.starGlow) {
+      const pulse = 1 + Math.sin(this.time * 2.2) * 0.12;
+      this.starGlow.scale.setScalar(3.2 * pulse);
+      this.treeLight.intensity = 5.5 + Math.sin(this.time * 3.1) * 0.6 + Math.sin(this.time * 7.3) * 0.3;
+    }
   }
 
   // ---------- display ----------
@@ -640,32 +692,73 @@ export class World {
 
   // ---------- effects ----------
 
-  addTracer(from, to, color = 0xfff0a0) {
+  /**
+   * A shot: a bright tracer with a coloured glow, a flash of light at the
+   * muzzle and a spray of particles where it lands. hitPlayer: it struck
+   * someone (red and gold sparks instead of a puff of snow).
+   */
+  addTracer(from, to, color = 0xfff0a0, hitPlayer = false) {
     const a = from.clone ? from : new THREE.Vector3(...from);
     const b = to.clone ? to : new THREE.Vector3(...to);
     const len = a.distanceTo(b);
     if (len < 0.01) return;
-    const m = new THREE.Mesh(
-      new THREE.BoxGeometry(0.04, 0.04, len),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, fog: false }),
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    const core = new THREE.Mesh(
+      new THREE.BoxGeometry(0.025, 0.025, len),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, fog: false }),
     );
-    m.position.copy(a).add(b).multiplyScalar(0.5);
-    m.lookAt(b);
-    this.scene.add(m);
-    this.effects.push({ mesh: m, life: 0.1, max: 0.1 });
+    const glow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.11, len),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, fog: false, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    for (const m of [core, glow]) {
+      m.position.copy(mid);
+      m.lookAt(b);
+      this.scene.add(m);
+    }
+    this.effects.push({ mesh: core, life: 0.08, max: 0.08 });
+    this.effects.push({ mesh: glow, life: 0.16, max: 0.16, thin: true });
 
-    // Puff of snow where the shot lands
-    const spark = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.12, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 }),
-    );
-    spark.position.copy(b);
-    this.scene.add(spark);
-    this.effects.push({ mesh: spark, life: 0.25, max: 0.25, grow: true });
+    // Light the surroundings for a moment, like a real muzzle flash.
+    this.muzzleLight.position.copy(a);
+    this.muzzleLight.intensity = 14;
+
+    const back = a.clone().sub(b).normalize();
+    if (hitPlayer) {
+      this.fx.burst(b, { count: 18, colors: [0xff3b3b, 0xffd23b, 0xffffff], speed: 4, life: 0.45, dir: back, gravity: 0.8 });
+    } else {
+      // Snow kicked up where the shot lands, plus a few hot sparks.
+      this.fx.burst(b, { count: 14, colors: [0x6c7890, 0x8a94a8, 0x5a6680], speed: 2.4, life: 0.7, dir: back, gravity: 0.5, drag: 3 });
+      this.fx.burst(b, { count: 5, colors: [0xffd27a, 0xffaa44], speed: 5, life: 0.22, dir: back, gravity: 1.5 });
+    }
+  }
+
+  /** Someone was knocked out: a burst of festive confetti and a puff of snow. */
+  knockoutBurst(id, fallback, color) {
+    const a = this.avatars.get(id);
+    const p = a && a.group.visible ? a.pos.clone() : new THREE.Vector3(...fallback);
+    p.y += 1;
+    const c = new THREE.Color(color).getHex();
+    this.confetti.burst(p, { count: 110, colors: [c, c, 0xffd23b, 0xe0232f, 0x1f9a45, 0xffffff], speed: 6, life: 2.2, up: 1.6, gravity: 0.6, drag: 1.6 });
+    this.fx.burst(p, { count: 30, colors: [0xffe08a, 0xffffff], speed: 7, life: 0.5, gravity: 0.2 });
+    this.fx.burst(p.setY(p.y - 0.6), { count: 40, colors: [0x8a94a8, 0x6c7890], speed: 3, life: 1.1, up: 0.4, gravity: 0.2, drag: 2.5, spread: 1.4 });
+  }
+
+  /** Camera shake (0..1), e.g. when hurt. */
+  shake(amount) {
+    this.shakeAmt = Math.min(1, Math.max(this.shakeAmt, amount));
+  }
+
+  /** Dip the view a little after landing from a jump. */
+  land(speed) {
+    this.landDip = Math.min(0.18, speed * 0.018);
   }
 
   updateEffects(dt) {
     this._animateScenery(dt);
+    this.fx.update(dt);
+    this.confetti.update(dt);
+    this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 160);
     this.effects = this.effects.filter((e) => {
       e.life -= dt;
       if (e.life <= 0) {
@@ -676,6 +769,7 @@ export class World {
       }
       e.mesh.material.opacity = e.life / e.max;
       if (e.grow) e.mesh.scale.setScalar(1 + (1 - e.life / e.max) * 2.5);
+      if (e.thin) e.mesh.scale.set(e.life / e.max, e.life / e.max, 1);
       return true;
     });
   }
@@ -686,8 +780,14 @@ export class World {
   setFirstPerson(body, yaw, pitch, moving, dt) {
     this.bob += moving ? dt * 10 : 0;
     const bobY = moving ? Math.sin(this.bob) * 0.03 : 0;
-    this.camera.position.set(body.x, body.y + EYE_HEIGHT + bobY * 0.5, body.z);
-    this.camera.rotation.set(pitch, yaw, 0);
+    this.landDip = Math.max(0, this.landDip - dt * 0.6);
+    const dip = Math.sin(Math.min(1, this.landDip / 0.18) * Math.PI) * this.landDip;
+    this.shakeAmt = Math.max(0, this.shakeAmt - dt * 3);
+    const s = this.shakeAmt * this.shakeAmt * 0.05;
+    const rx = (Math.random() - 0.5) * s;
+    const ry = (Math.random() - 0.5) * s;
+    this.camera.position.set(body.x, body.y + EYE_HEIGHT + bobY * 0.5 - dip, body.z);
+    this.camera.rotation.set(pitch + rx, yaw + ry, Math.sin(this.bob * 0.5) * (moving ? 0.004 : 0));
   }
 
   /** Lying on the floor after being shot. */
