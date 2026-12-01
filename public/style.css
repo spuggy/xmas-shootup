@@ -56,6 +56,10 @@ h2 { margin: 0 0 10px; font-size: 19px; }
 .hint { color: var(--muted); font-size: 14px; margin: 8px 0; }
 .error { color: var(--danger); font-size: 14px; min-height: 1em; margin: 8px 0 0; }
 
+#name.invalid { border-color: var(--danger); }
+.field .error { margin: 0; }
+.field .error:empty { display: none; }
+
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); margin-bottom: 16px; }
 
 input, select, button { font: inherit; color: inherit; }

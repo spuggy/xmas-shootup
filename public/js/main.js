@@ -32,7 +32,25 @@ for (const id of ['solo-diff', 'lobby-diff']) {
   $(id).value = load('xs-skill', 'easy');
   $(id).addEventListener('change', () => save('xs-skill', $(id).value));
 }
-const playerName = () => $('name').value.trim() || 'Player';
+const playerName = () => $('name').value.trim();
+
+// Everyone must pick a real name: not blank, and not the generic "Player"
+// (or "Player 2", "player1"...), so the scoreboard says who's who.
+function nameProblem(name) {
+  if (!name) return 'Type your name first.';
+  if (/^player\s*\d*$/i.test(name)) return 'Pick your own name, not "Player".';
+  return '';
+}
+function checkName() {
+  const problem = nameProblem(playerName());
+  $('name-error').textContent = problem;
+  $('name').classList.toggle('invalid', !!problem);
+  if (problem) $('name').focus();
+  return !problem;
+}
+$('name').addEventListener('input', () => {
+  if ($('name-error').textContent && !nameProblem(playerName())) checkName();
+});
 
 // The host can turn solo play off (npm start -- --family-only). The host's
 // own page keeps it, once the server has accepted the host link.
@@ -171,6 +189,7 @@ const keyboardAiming = () => clock - lastMouseAim > 3;
 function show(id, on) { $(id).hidden = !on; }
 
 function startSolo() {
+  if (!checkName()) return;
   save('xs-name', playerName());
   soloOpts = { bots: Number($('solo-bots').value), difficulty: $('solo-diff').value };
   setTransport(new LocalTransport(playerName()), 'solo');
@@ -179,6 +198,7 @@ function startSolo() {
 }
 
 async function joinMulti() {
+  if (!checkName()) return;
   save('xs-name', playerName());
   $('join-error').textContent = '';
   try {
